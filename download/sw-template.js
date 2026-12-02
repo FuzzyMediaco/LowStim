@@ -5,10 +5,16 @@ const shellURLs = new Set(assets.map(path => new URL(path, self.registration.sco
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    const page = await fetch(new Request("./", {cache: "reload"}));
-    if (!page.ok) throw new Error("The offline paper could not be loaded.");
-    await cache.put("./index.html", new Response(page.body, {headers:page.headers}));
-    await cache.addAll(assets.filter(path => path !== "./index.html").map(path => new Request(path, {cache: "reload"})));
+    await Promise.all(assets.filter(path => path.endsWith(".html")).map(async path => {
+      const page = await fetch(new Request(path === "./index.html" ? "./" : path, {cache: "reload"}));
+      if (!page.ok) throw new Error(`The offline page could not be loaded: ${path}`);
+      const headers = new Headers(page.headers);
+      headers.delete("Content-Encoding");
+      headers.delete("Content-Length");
+      // A navigation request cannot use a cached response with its redirect flag set.
+      await cache.put(path, new Response(page.body, {headers}));
+    }));
+    await cache.addAll(assets.filter(path => !path.endsWith(".html")).map(path => new Request(path, {cache: "reload"})));
   })());
 });
 self.addEventListener("activate", event => {

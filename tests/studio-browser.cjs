@@ -27,7 +27,10 @@ async function setup() {
         const response=await worker.fetch(new Request(target,{method:req.method,body,headers:req.headers}),{DB},{waitUntil(){}});
         res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
       }
-      const relative=target.pathname==="/"?"index.html":target.pathname.slice(1);
+      if(target.pathname==="/gallery.html"){
+        res.writeHead(302,{Location:"/gallery"});res.end();return;
+      }
+      const relative=target.pathname==="/"?"index.html":target.pathname==="/gallery"?"gallery.html":target.pathname.slice(1);
       const file=path.join(root,relative);
       const bytes=await fsp.readFile(file);
       res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream","Content-Length":bytes.length,
@@ -115,8 +118,12 @@ function report(name){console.log("PASS",name)}
     await idea(page,"a physics playground with a ball and ramps");
     await save(page);
     assert.equal((await getSaved(page))[0].recipe.mechanic,"sandbox");
+    for(const route of ["/gallery.html","/gallery"]){
+      await page.goto(origin+route);
+      await find(page,'[data-id="clockwork"]').waitFor();
+    }
     await context.setOffline(false);
-    report("offline reload, generation and durable guest save");
+    report("offline reload, generation, durable guest save, and cached gallery through both URLs");
 
     const creator=await open(), mirror=await open();
     const auth={name:"TwoStudioDevices",password:"synthetic-offline-test-passphrase"};
