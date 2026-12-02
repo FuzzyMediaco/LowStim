@@ -11,3 +11,16 @@ https://github.com/googlecreativelab/quickdraw-dataset
 CC BY 4.0, included as quickdraw-cc-by-4.txt. The sketch classifier is a derived model.
 
 Runtime package notices are included under model-runtime. The pixel font license is under fonts.
+
+The quantized sketch CNN uses the same Quick, Draw! source plus synthetic icon strokes.
+
+The separate handwritten-character classifier was trained on the uppercase and digit classes
+of EMNIST Balanced, derived from the public-domain NIST Special Database 19.
+Gregory Cohen, Saeed Afshar, Jonathan Tapson and André van Schaik,
+"EMNIST: Extending MNIST to Handwritten Letters", IJCNN 2017.
+https://www.nist.gov/itl/products-and-services/emnist-dataset
+https://www.nist.gov/srd/nist-special-database-19
+
+The optional Qwen2.5-1.5B-Instruct Q4_K_M weights are distributed by the Qwen Team
+under Apache 2.0. They use the same license terms as qwen.txt.
+https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
