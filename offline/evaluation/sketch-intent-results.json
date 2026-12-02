@@ -1,0 +1,858 @@
+{
+  "baseline": {
+    "origin": "cea6bdc",
+    "authored": {
+      "split": "development",
+      "passed": 5,
+      "total": 10,
+      "slices": {
+        "geometry": {
+          "passed": 0,
+          "total": 1
+        },
+        "intent": {
+          "passed": 0,
+          "total": 1
+        },
+        "grouping": {
+          "passed": 0,
+          "total": 1
+        },
+        "handwriting": {
+          "passed": 1,
+          "total": 2
+        },
+        "arrows": {
+          "passed": 2,
+          "total": 3
+        },
+        "fallback": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "results": [
+        {
+          "id": "sideways-three-fins",
+          "slice": "geometry",
+          "pass": false,
+          "failures": [
+            {
+              "key": "fins",
+              "want": 3,
+              "got": 2
+            }
+          ],
+          "scene": "Rocket \u00b7 The First Flight"
+        },
+        {
+          "id": "drawn-harbor",
+          "slice": "intent",
+          "pass": false,
+          "failures": [
+            {
+              "key": "contours",
+              "want": 3,
+              "got": 0
+            },
+            {
+              "key": "islands",
+              "want": 2,
+              "got": 0
+            }
+          ],
+          "scene": "Sailboat \u00b7 Island Passage"
+        },
+        {
+          "id": "overlapping-outlines",
+          "slice": "grouping",
+          "pass": false,
+          "failures": [
+            {
+              "key": "objects",
+              "want": 2,
+              "got": 1
+            }
+          ],
+          "scene": "Ink creature \u00b7 Field Notes"
+        },
+        {
+          "id": "drawn-caption",
+          "slice": "handwriting",
+          "pass": false,
+          "failures": [
+            {
+              "key": "objects",
+              "want": 1,
+              "got": 2
+            },
+            {
+              "key": "label",
+              "want": "FISH",
+              "got": null
+            }
+          ],
+          "scene": "Fish \u00b7 Under the Surface"
+        },
+        {
+          "id": "block-caption",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Study"
+        },
+        {
+          "id": "split-arrow",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "continuous-arrow",
+          "slice": "arrows",
+          "pass": false,
+          "failures": [
+            {
+              "key": "arrows",
+              "want": 1,
+              "got": 0
+            },
+            {
+              "key": "tether",
+              "want": true,
+              "got": false
+            }
+          ],
+          "scene": "Key \u00b7 Field Notes"
+        },
+        {
+          "id": "far-arrow",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "invented-creature",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Creature \u00b7 Field Notes"
+        },
+        {
+          "id": "raw-scribble",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Ink creature \u00b7 Field Notes"
+        }
+      ]
+    },
+    "perturbed": {
+      "split": "final transformed",
+      "passed": 5,
+      "total": 10,
+      "slices": {
+        "geometry": {
+          "passed": 0,
+          "total": 1
+        },
+        "intent": {
+          "passed": 0,
+          "total": 1
+        },
+        "grouping": {
+          "passed": 0,
+          "total": 1
+        },
+        "handwriting": {
+          "passed": 1,
+          "total": 2
+        },
+        "arrows": {
+          "passed": 2,
+          "total": 3
+        },
+        "fallback": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "results": [
+        {
+          "id": "sideways-three-fins-shifted",
+          "slice": "geometry",
+          "pass": false,
+          "failures": [
+            {
+              "key": "fins",
+              "want": 3,
+              "got": 2
+            }
+          ],
+          "scene": "Rocket \u00b7 The First Flight"
+        },
+        {
+          "id": "drawn-harbor-shifted",
+          "slice": "intent",
+          "pass": false,
+          "failures": [
+            {
+              "key": "contours",
+              "want": 3,
+              "got": 0
+            },
+            {
+              "key": "islands",
+              "want": 2,
+              "got": 0
+            }
+          ],
+          "scene": "Sailboat \u00b7 Island Passage"
+        },
+        {
+          "id": "overlapping-outlines-shifted",
+          "slice": "grouping",
+          "pass": false,
+          "failures": [
+            {
+              "key": "objects",
+              "want": 2,
+              "got": 1
+            }
+          ],
+          "scene": "Ink creature \u00b7 Field Notes"
+        },
+        {
+          "id": "drawn-caption-shifted",
+          "slice": "handwriting",
+          "pass": false,
+          "failures": [
+            {
+              "key": "objects",
+              "want": 1,
+              "got": 2
+            },
+            {
+              "key": "label",
+              "want": "FISH",
+              "got": null
+            }
+          ],
+          "scene": "Fish \u00b7 Under the Surface"
+        },
+        {
+          "id": "block-caption-shifted",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Study"
+        },
+        {
+          "id": "split-arrow-shifted",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "continuous-arrow-shifted",
+          "slice": "arrows",
+          "pass": false,
+          "failures": [
+            {
+              "key": "arrows",
+              "want": 1,
+              "got": 0
+            },
+            {
+              "key": "tether",
+              "want": true,
+              "got": false
+            }
+          ],
+          "scene": "Key \u00b7 Field Notes"
+        },
+        {
+          "id": "far-arrow-shifted",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "invented-creature-shifted",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Creature \u00b7 Field Notes"
+        },
+        {
+          "id": "raw-scribble-shifted",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Ink creature \u00b7 Field Notes"
+        }
+      ]
+    },
+    "quickdraw": {
+      "modelSha256": "ccd932fa2c2cf5f21eb5edf2ce3fefe941ac4d161747fe07238913abdc20bf6a",
+      "totals": {
+        "n": 192,
+        "clean": {
+          "right": 128,
+          "matched": 109,
+          "classified": 134
+        },
+        "rough": {
+          "right": 89,
+          "matched": 44,
+          "classified": 69
+        }
+      },
+      "perLabel": {
+        "boat": {
+          "n": 16,
+          "clean": {
+            "right": 9,
+            "matched": 4,
+            "classified": 7
+          },
+          "rough": {
+            "right": 10,
+            "matched": 3,
+            "classified": 5
+          }
+        },
+        "sailboat": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 12,
+            "classified": 13
+          },
+          "rough": {
+            "right": 6,
+            "matched": 4,
+            "classified": 7
+          }
+        },
+        "fish": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 14,
+            "classified": 16
+          },
+          "rough": {
+            "right": 8,
+            "matched": 6,
+            "classified": 6
+          }
+        },
+        "car": {
+          "n": 16,
+          "clean": {
+            "right": 10,
+            "matched": 9,
+            "classified": 12
+          },
+          "rough": {
+            "right": 8,
+            "matched": 5,
+            "classified": 8
+          }
+        },
+        "house": {
+          "n": 16,
+          "clean": {
+            "right": 15,
+            "matched": 14,
+            "classified": 15
+          },
+          "rough": {
+            "right": 4,
+            "matched": 3,
+            "classified": 4
+          }
+        },
+        "cat": {
+          "n": 16,
+          "clean": {
+            "right": 9,
+            "matched": 7,
+            "classified": 8
+          },
+          "rough": {
+            "right": 1,
+            "matched": 0,
+            "classified": 2
+          }
+        },
+        "dragon": {
+          "n": 16,
+          "clean": {
+            "right": 6,
+            "matched": 1,
+            "classified": 4
+          },
+          "rough": {
+            "right": 5,
+            "matched": 1,
+            "classified": 3
+          }
+        },
+        "mountain": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 12,
+            "classified": 15
+          },
+          "rough": {
+            "right": 12,
+            "matched": 6,
+            "classified": 8
+          }
+        },
+        "bird": {
+          "n": 16,
+          "clean": {
+            "right": 6,
+            "matched": 4,
+            "classified": 8
+          },
+          "rough": {
+            "right": 6,
+            "matched": 1,
+            "classified": 2
+          }
+        },
+        "octopus": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 12,
+            "classified": 13
+          },
+          "rough": {
+            "right": 12,
+            "matched": 6,
+            "classified": 7
+          }
+        },
+        "plane": {
+          "n": 16,
+          "clean": {
+            "right": 13,
+            "matched": 9,
+            "classified": 9
+          },
+          "rough": {
+            "right": 11,
+            "matched": 5,
+            "classified": 7
+          }
+        },
+        "castle": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 11,
+            "classified": 14
+          },
+          "rough": {
+            "right": 6,
+            "matched": 4,
+            "classified": 10
+          }
+        }
+      }
+    }
+  },
+  "candidate": {
+    "origin": "0.4.1",
+    "authored": {
+      "split": "development",
+      "passed": 10,
+      "total": 10,
+      "slices": {
+        "geometry": {
+          "passed": 1,
+          "total": 1
+        },
+        "intent": {
+          "passed": 1,
+          "total": 1
+        },
+        "grouping": {
+          "passed": 1,
+          "total": 1
+        },
+        "handwriting": {
+          "passed": 2,
+          "total": 2
+        },
+        "arrows": {
+          "passed": 3,
+          "total": 3
+        },
+        "fallback": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "results": [
+        {
+          "id": "sideways-three-fins",
+          "slice": "geometry",
+          "pass": true,
+          "failures": [],
+          "scene": "Rocket \u00b7 The First Flight"
+        },
+        {
+          "id": "drawn-harbor",
+          "slice": "intent",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Island Passage"
+        },
+        {
+          "id": "overlapping-outlines",
+          "slice": "grouping",
+          "pass": true,
+          "failures": [],
+          "scene": "Triangle \u00b7 Field Notes"
+        },
+        {
+          "id": "drawn-caption",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Fish \u00b7 Under the Surface"
+        },
+        {
+          "id": "block-caption",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Study"
+        },
+        {
+          "id": "split-arrow",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "continuous-arrow",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "far-arrow",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "invented-creature",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Creature \u00b7 Field Notes"
+        },
+        {
+          "id": "raw-scribble",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Ink creature \u00b7 Field Notes"
+        }
+      ]
+    },
+    "perturbed": {
+      "split": "final transformed",
+      "passed": 10,
+      "total": 10,
+      "slices": {
+        "geometry": {
+          "passed": 1,
+          "total": 1
+        },
+        "intent": {
+          "passed": 1,
+          "total": 1
+        },
+        "grouping": {
+          "passed": 1,
+          "total": 1
+        },
+        "handwriting": {
+          "passed": 2,
+          "total": 2
+        },
+        "arrows": {
+          "passed": 3,
+          "total": 3
+        },
+        "fallback": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "results": [
+        {
+          "id": "sideways-three-fins-shifted",
+          "slice": "geometry",
+          "pass": true,
+          "failures": [],
+          "scene": "Rocket \u00b7 The First Flight"
+        },
+        {
+          "id": "drawn-harbor-shifted",
+          "slice": "intent",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Island Passage"
+        },
+        {
+          "id": "overlapping-outlines-shifted",
+          "slice": "grouping",
+          "pass": true,
+          "failures": [],
+          "scene": "Triangle \u00b7 Field Notes"
+        },
+        {
+          "id": "drawn-caption-shifted",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Fish \u00b7 Under the Surface"
+        },
+        {
+          "id": "block-caption-shifted",
+          "slice": "handwriting",
+          "pass": true,
+          "failures": [],
+          "scene": "Sailboat \u00b7 Study"
+        },
+        {
+          "id": "split-arrow-shifted",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "continuous-arrow-shifted",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "far-arrow-shifted",
+          "slice": "arrows",
+          "pass": true,
+          "failures": [],
+          "scene": "Square \u00b7 Field Notes"
+        },
+        {
+          "id": "invented-creature-shifted",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Creature \u00b7 Field Notes"
+        },
+        {
+          "id": "raw-scribble-shifted",
+          "slice": "fallback",
+          "pass": true,
+          "failures": [],
+          "scene": "Ink creature \u00b7 Field Notes"
+        }
+      ]
+    },
+    "quickdraw": {
+      "modelSha256": "289cfbfb948045566f0f67908f05ef7384faef408136a7e600e58119795a57ff",
+      "totals": {
+        "n": 192,
+        "clean": {
+          "right": 133,
+          "matched": 112,
+          "classified": 131
+        },
+        "rough": {
+          "right": 96,
+          "matched": 46,
+          "classified": 66
+        }
+      },
+      "perLabel": {
+        "boat": {
+          "n": 16,
+          "clean": {
+            "right": 10,
+            "matched": 4,
+            "classified": 7
+          },
+          "rough": {
+            "right": 11,
+            "matched": 3,
+            "classified": 5
+          }
+        },
+        "sailboat": {
+          "n": 16,
+          "clean": {
+            "right": 11,
+            "matched": 12,
+            "classified": 12
+          },
+          "rough": {
+            "right": 6,
+            "matched": 4,
+            "classified": 7
+          }
+        },
+        "fish": {
+          "n": 16,
+          "clean": {
+            "right": 13,
+            "matched": 13,
+            "classified": 14
+          },
+          "rough": {
+            "right": 8,
+            "matched": 7,
+            "classified": 7
+          }
+        },
+        "car": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 9,
+            "classified": 11
+          },
+          "rough": {
+            "right": 7,
+            "matched": 5,
+            "classified": 5
+          }
+        },
+        "house": {
+          "n": 16,
+          "clean": {
+            "right": 15,
+            "matched": 14,
+            "classified": 15
+          },
+          "rough": {
+            "right": 7,
+            "matched": 4,
+            "classified": 5
+          }
+        },
+        "cat": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 10,
+            "classified": 11
+          },
+          "rough": {
+            "right": 5,
+            "matched": 1,
+            "classified": 3
+          }
+        },
+        "dragon": {
+          "n": 16,
+          "clean": {
+            "right": 5,
+            "matched": 1,
+            "classified": 4
+          },
+          "rough": {
+            "right": 7,
+            "matched": 0,
+            "classified": 2
+          }
+        },
+        "mountain": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 11,
+            "classified": 13
+          },
+          "rough": {
+            "right": 13,
+            "matched": 8,
+            "classified": 9
+          }
+        },
+        "bird": {
+          "n": 16,
+          "clean": {
+            "right": 6,
+            "matched": 4,
+            "classified": 6
+          },
+          "rough": {
+            "right": 5,
+            "matched": 1,
+            "classified": 4
+          }
+        },
+        "octopus": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 11,
+            "classified": 13
+          },
+          "rough": {
+            "right": 12,
+            "matched": 5,
+            "classified": 6
+          }
+        },
+        "plane": {
+          "n": 16,
+          "clean": {
+            "right": 13,
+            "matched": 12,
+            "classified": 12
+          },
+          "rough": {
+            "right": 11,
+            "matched": 5,
+            "classified": 5
+          }
+        },
+        "castle": {
+          "n": 16,
+          "clean": {
+            "right": 12,
+            "matched": 11,
+            "classified": 13
+          },
+          "rough": {
+            "right": 4,
+            "matched": 3,
+            "classified": 8
+          }
+        }
+      }
+    }
+  }
+}

@@ -56,10 +56,11 @@ def sketch(args):
     return runpy.run_path(str(Path(__file__).with_name("train-expanded.py")))["prepare"](args)
 
 
-def transform(x, torch_generator, stress=False):
+def transform(x, torch_generator, stress=False, strength=None):
     n = len(x)
     u = torch.rand((n,4), generator=torch_generator) * 2 - 1
-    strength = 1.1 if stress else 0.75
+    if strength is None:
+        strength = 1.1 if stress else 0.75
     a = u[:,0] * .29 * strength
     scale = 1 + u[:,1] * .17 * strength
     matrix = torch.stack((a.cos()*scale, -a.sin(), u[:,2]*.18*strength,
@@ -73,6 +74,21 @@ def transform(x, torch_generator, stress=False):
     return moved
 
 
+def rough_ink(images, generator):
+    """Model a short lifted pen or a missed stroke, including faint ink."""
+    warped = transform(images, generator, strength=1.50)
+    n = len(warped)
+    columns = torch.arange(20).view(1, 1, 1, 20)
+    rows = torch.arange(20).view(1, 1, 20, 1)
+    at = torch.randint(4, 15, (n, 1, 1, 1), generator=generator)
+    axis = torch.rand((n, 1, 1, 1), generator=generator) < .5
+    drop = torch.rand((n, 1, 1, 1), generator=generator) < .53
+    gap = torch.where(axis, columns, rows) - at
+    breaks = (gap >= 0) & (gap < 2) & drop
+    strength = .75 + torch.rand((n, 1, 1, 1), generator=generator) * .25
+    return torch.where(breaks, warped * .07, warped * strength)
+
+
 def main(args):
     torch.set_num_threads(args.threads)
     torch.manual_seed(172129 if args.glyphs else 781403)
@@ -82,9 +98,18 @@ def main(args):
     y, expected = torch.as_tensor(train_y, dtype=torch.long), torch.as_tensor(test_y, dtype=torch.long)
     generator = torch.Generator().manual_seed(6142)
     model = Classifier(len(labels))
-    optimizer = torch.optim.AdamW(model.parameters(),lr=.004,weight_decay=.012)
+    if args.rough_start:
+        start = json.loads(args.rough_start.read_text().split("=", 1)[1].strip().rstrip(";"))
+        if args.glyphs or start["labels"] != labels:
+            raise ValueError("The rough-ink profile requires matching sketch weights.")
+        with torch.no_grad():
+            for parameter, (scale, encoded) in zip(model.parameters(), start["layers"], strict=True):
+                values = np.frombuffer(base64.b64decode(encoded), dtype=np.int8).copy()
+                parameter.copy_(torch.from_numpy(values).reshape(parameter.shape) * scale)
+    learning_rate = .0018 if args.rough_start else .004
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=.012)
     batches = (len(x) + 255)//256
-    scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer,.004,epochs=args.epochs,steps_per_epoch=batches)
+    scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, learning_rate, epochs=args.epochs,steps_per_epoch=batches)
 
     def predict(images):
         with torch.inference_mode():
@@ -94,7 +119,10 @@ def main(args):
         model.train()
         for indices in torch.randperm(len(x), generator=generator).split(256):
             inp=x[indices]
-            if epoch > 0:
+            if args.rough_start:
+                count = len(inp) // 2
+                inp = torch.cat((rough_ink(inp[:count], generator), inp[count:]))
+            elif epoch > 0:
                 inp=transform(inp,generator)
                 if args.glyphs:
                     # Make printed and digitized ink more robust to fine stylus strokes.
@@ -135,6 +163,9 @@ def main(args):
         if original["labels"]==labels:
             info.update(baseline_accuracy=baseline(test),baseline_stress_accuracy=baseline(stress))
     result={"labels":labels,"layers":layers}
+    if args.rough_start:
+        result["version"] = "quickdraw-cnn-2"
+        info["starting_weights_sha256"] = hashlib.sha256(args.rough_start.read_bytes()).hexdigest()
     variable="LOWSTIM_GLYPHS" if args.glyphs else "LOWSTIM_VISION"
     args.out.write_text("globalThis."+variable+"="+json.dumps(result,separators=(",",":"))+";\n")
     info["sha256"]=hashlib.sha256(args.out.read_bytes()).hexdigest()
@@ -148,6 +179,7 @@ if __name__=="__main__":
     p.add_argument("out",type=Path)
     p.add_argument("report",type=Path)
     p.add_argument("--glyphs",type=Path)
+    p.add_argument("--rough-start",type=Path)
     p.add_argument("--baseline",type=Path,default=Path("dist/sketch-model.js"))
     p.add_argument("--count",type=int,default=1200)
     p.add_argument("--epochs",type=int,default=15)
