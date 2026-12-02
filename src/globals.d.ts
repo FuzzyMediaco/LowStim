@@ -4,6 +4,7 @@ import type {Candidate, Net} from "./input/vision"
 declare global {
   const Catalog: {
     families: readonly string[]
+    variantsPerFamily: number
     familyFor(text: string): string | null
     blockId(family: string, variant?: number): number | null
     block(id: number): {id:number; family:string; group:string; variant:number} | null

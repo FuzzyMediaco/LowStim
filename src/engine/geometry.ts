@@ -82,6 +82,30 @@ export function drawBody(c:CanvasRenderingContext2D,s:Simulation,b:Body,center:P
   const ellipse=(x:number,y:number,rx:number,ry:number,fill=temper,outline=edge)=>shape(oval(x,y,rx,ry),fill,outline)
   const box=(x:number,y:number,width:number,height:number,fill=temper,outline=edge)=>shape([[x,y],[x+width,y],[x+width,y+height],[x,y+height]],fill,outline)
   const pin=(x:number,y:number,color=palette.paper,size=1)=>{const [ax,ay]=f([x,y]);dot(c,ax,ay,color,size)}
+  const contours=spec.shape.contours
+  if (contours?.length && (s.recipe.source.vision?.endsWith("+ink-2") || spec.id.startsWith("drawn-"))) {
+    const living=spec.motion.some(m=>m.kind==="swim"||m.kind==="flap") && b.active && !s.quiet
+    const wave=living?Math.sin(b.phase*8)*(s.reduced?1.4:9):0
+    const paths=contours.map(points=>{
+      const closed=points.length>=4&&Math.hypot(points[0]![0]-points.at(-1)![0],points[0]![1]-points.at(-1)![1])<.32
+      const area=Math.abs(points.reduce((sum,[x,y],i)=>{
+        const [u,v]=points[(i+1)%points.length]!
+        return sum+x*v-y*u
+      },0))
+      const pixels=points.map(([x,y]):Point=>[x*48,y*48+Math.max(0,Math.abs(x)-.46)*wave])
+      return {points:pixels,closed,area}
+    }).sort((a,b)=>Number(b.closed)-Number(a.closed)||b.area-a.area)
+    for(const [index,path] of paths.entries()){
+      if(path.closed)shape(path.points,index===0&&spec.shape.kind!=="island"?palette.paper:shadow)
+      else trace(path.points,edge,index===0?2:1)
+    }
+    if(spec.shape.kind==="rocket"&&s.actor===b&&s.thrust){
+      const y=Math.min(48,Math.max(...paths[0]!.points.map(p=>p[1])))
+      const flame=12+Math.sin(s.t*24)*3
+      shape([[-9,y],[-5,y+flame*.6],[0,y+flame],[6,y+flame*.45],[9,y]],shadow)
+    }
+    return
+  }
   switch(spec.shape.kind) {
     case "rocket": {
       const fragment=spec.shape.fragment

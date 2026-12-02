@@ -43,9 +43,9 @@ const engines=process.env.CHROMIUM_ONLY ? [["Chromium",chromium]] : [["Chromium"
             unique.add(hash);
           }
           times.sort((a,b)=>a-b);
-          return {frames:times.length,scenes:unique.size,p50:times[Math.floor(times.length*.50)],p95:times[Math.floor(times.length*.95)]};
+          return {frames:times.length,scenes:unique.size,examples:examples.length,p50:times[Math.floor(times.length*.50)],p95:times[Math.floor(times.length*.95)]};
         });
-        assert.equal(evidence.scenes,10);
+        assert.equal(evidence.scenes,evidence.examples);
         assert.ok(evidence.p95<33,"95th percentile render time exceeded the test budget");
         await page.locator("#surface").press("x");await page.locator("#idea").fill("a house in a meadow");
         await page.locator("#idea").press("Enter");await page.locator("#save").click();

@@ -2,7 +2,7 @@ import type {Point} from "../engine/schema"
 import {clamp} from "../engine/math"
 
 export type Candidate = {label: string; p: number}
-export type Net = {labels: string[]; layers: [number,string][]}
+export type Net = {labels: string[]; layers: [number,string][]; version?:string}
 
 const decoded = new WeakMap<Net,Float32Array[]>()
 function weights(net: Net) {

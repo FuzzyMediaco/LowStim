@@ -1,4 +1,4 @@
-import {ENGINE_VERSION, HEIGHT, MAX_OBJECTS, WIDTH, isScene, levels, mechanics, shapes, motions} from "./schema"
+import {ENGINE_VERSION, HEIGHT, MAX_OBJECTS, MAX_SCENE_BYTES, WIDTH, isScene, levels, mechanics, shapes, motions} from "./schema"
 import type {Control,Environment,Ink,LegacyScene,Level,Link,Mechanic,Motion,Node,Point,Recipe,Role,Scene,Shape,Stage} from "./schema"
 import {clamp,hash,pick,rng,round} from "./math"
 import type {Sketch,SketchObject} from "../input/sketch"
@@ -175,7 +175,9 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
 }
 
 function makeNode(id:string, representation:Concept, role:Role, position:Point, seed:number, detail?:SketchObject): Node {
-  const random=rng(seed^hash(id)), [w,h]=dims[representation.shape], block = Catalog.blockId(representation.family??representation.label,Math.floor(random()*940))
+  const random=rng(seed^hash(id)), [w,h]=dims[representation.shape]
+  const variant=Math.floor(random()*Catalog.variantsPerFamily)
+  const block=representation.shape==="catalog"?Catalog.blockId(representation.family??representation.label,variant):null
   let width=w, height=h
   if (detail) {
     const ratio=clamp(detail.ratio,.34,2.8)
@@ -192,12 +194,12 @@ function makeNode(id:string, representation:Concept, role:Role, position:Point, 
     angle:0,layer:role==="actor"?4:role==="piece"?5:0,ink:roleInks[role],
     shape:{kind:representation.shape, detail:representation.shape==="rocket"&&detail?.finHints ? clamp(detail.finHints,2,5) : Math.floor(random()*252)+4,
       ...(block!==null&&representation.shape==="catalog"?{block}:{}),
-      ...(detail?.contours.length&&["ink","rocket","fish","creature","house"].includes(representation.shape)?{contours:detail.contours}:{})},
+      ...(detail?.contours.length?{contours:detail.contours}:{})},
     motion:[],body:{type:role==="target"?"sensor":"fixed",gravity:0,bounce:.45},controls:[],awake:true
   }
 }
 
-function support(scene:Scene, actor:Node, text:string) {
+function support(scene:Scene, actor:Node, text:string, drawnShore=false) {
   const tier=levels.indexOf(scene.level), random=rng(scene.seed^0xa16c3), kind = scene.mechanic
   let next=1
   const add = (label:string,shape:Shape,role:Role,p:Point) => {
@@ -225,8 +227,14 @@ function support(scene:Scene, actor:Node, text:string) {
     }
     case "sail": case "steer": case "dodge": case "race": case "guide": case "explore": case "collect": {
       const maritime=actor.shape.kind==="boat"&&(kind!=="sail"||/around|through|overhead/.test(text))
-      const obstacles = maritime ? 3 + Number(tier>=3) : /obstacle|dodge|avoid/.test(text)?3:0
-      if (maritime) {scene.camera="overhead";actor.height=28;actor.width=20}
+      const obstacles = maritime ? drawnShore?0:3 + Number(tier>=3) : /obstacle|dodge|avoid/.test(text)?3:0
+      if (maritime) {
+        scene.camera="overhead"
+        if (actor.shape.contours) {
+          const scale=36/Math.max(actor.width,actor.height)
+          actor.width=round(actor.width*scale);actor.height=round(actor.height*scale)
+        } else {actor.height=28;actor.width=20}
+      }
       if (actor.shape.kind==="car") scene.camera="overhead"
       if (kind!=="sail") {
         actor.controls=["steer"];actor.motion=actor.shape.kind==="fish"?[motion("swim",1,1)]:[]
@@ -333,7 +341,7 @@ function support(scene:Scene, actor:Node, text:string) {
   }
 }
 
-function buildInitial(intent:Intent, actor:Concept, detail:SketchObject|undefined, text:string):Scene {
+function buildInitial(intent:Intent, actor:Concept, detail:SketchObject|undefined, text:string,drawnShore=false):Scene {
   const random=rng(intent.seed), kind=mechanicFor(text,actor,intent.legacy,undefined,intent.seed)
   const environment=settingFor(text,actor,kind,intent.legacy)
   const first=makeNode("actor",actor,"actor",[134+random()*44,environment==="ocean"?111:actor.shape==="house"?115:92+random()*18],intent.seed,detail)
@@ -345,7 +353,7 @@ function buildInitial(intent:Intent, actor:Concept, detail:SketchObject|undefine
     actor:first.id,nodes:[first],links:[],stages:[],
     source:{input:detail&&intent.idea?"mixed":detail||intent.sketch?.handwriting?"sketch":"text",planner:intent.planner,...(intent.sketch?.classifier&&intent.sketch.classifier!=="none"?{vision:intent.sketch.classifier}:{})}
   }
-  support(scene,first,text)
+  support(scene,first,text,drawnShore)
   const title:Partial<Record<Mechanic,string[]>>={launch:["Liftoff","Into Orbit","The First Flight"],steer:["Island Passage","The Crossing","Harbor Route"],sail:["Open Water","Quiet Crossing"],swim:["Reef Current","Under the Surface"],machine:["Clockwork","Motion Study"],assemble:["Workshop","Piece by Piece"],sandbox:["Gravity Study","Little Laboratory"],build:["A Room of Its Own","The Extension"]}
   const named=pick(title[scene.mechanic]??["Study","A Small World","Field Notes"],random,"Study")
   scene.name=(scene.subject[0]?.toUpperCase()+scene.subject.slice(1)+" · "+named).slice(0,96)
@@ -360,7 +368,7 @@ function newId(scene:Scene,base:string) {
 }
 function addObject(scene:Scene, object:Concept, at:Point, role:Role, detail?:SketchObject, animate?:Motion) {
   if(scene.nodes.length>=MAX_OBJECTS)return undefined
-  const node=makeNode(newId(scene,object.shape),object,role,at,scene.seed,detail)
+  const node=makeNode(newId(scene,detail?"drawn-"+object.shape:object.shape),object,role,at,scene.seed,detail)
   node.layer=role==="decoration"?2:node.layer
   if (animate) node.motion=[motion(animate,1.08,.8)]
   if (role==="actor")node.controls=["drag","pulse"]
@@ -501,50 +509,107 @@ function edit(prior:Scene,text:string,intent:Intent) {
   return isScene(modified)?modified:prior
 }
 
-function mergeSketch(scene:Scene,sketch:Sketch|undefined,primary:SketchObject|undefined,editing:boolean, offset=0) {
+function captionConcept(sketch:Sketch|undefined,object:SketchObject) {
+  const index=sketch?.objects.indexOf(object)
+  const label=sketch?.annotations?.find(annotation=>annotation.object===index)?.text
+  return label?interpretName(label):undefined
+}
+
+function shoreShape(object:SketchObject) {
+  const outline=object.contours[0],start=outline?.[0],end=outline?.at(-1)
+  return object.ratio>=1.26 && object.contours.length>=2 && start && end && Math.hypot(start[0]-end[0],start[1]-end[1])<.35
+}
+
+function mergeSketch(scene:Scene,sketch:Sketch|undefined,primary:SketchObject|undefined,editing:boolean, offset=0,drawnShore=false) {
   if (!sketch) return
   const map = new Map<SketchObject,Node>()
   const candidates=sketch.objects.filter(entry=>entry!==primary)
   const initial=rootNode(scene)
-  if (primary && candidates.length) {initial.x=round(42+primary.center[0]*236);initial.y=round(46+primary.center[1]*106)}
+  const sharedScale=!editing && !drawnShore && candidates.length>0 &&
+    !["launch","assemble","build","match","sandbox","stack","balance","jump"].includes(scene.mechanic)
+  const aspect=sketch.aspect??2, span:Point=[Math.min(218,109*aspect),Math.min(109,218/aspect)]
+  const position=(object:SketchObject):Point=>sharedScale?
+    [round(160+(object.center[0]-.5)*span[0]),round(101+(object.center[1]-.5)*span[1])]:
+    [round(32+object.center[0]*256),round(39+object.center[1]*117)]
+  const size=(node:Node,object:SketchObject)=>{
+    node.width=round(clamp(object.span[0]*span[0],8,218))
+    node.height=round(clamp(object.span[1]*span[1],8,109))
+  }
+  if (primary && candidates.length && !["launch","assemble","build","match"].includes(scene.mechanic)) {
+    const at=position(primary)
+    initial.x=at[0];initial.y=at[1]
+    if(sharedScale) size(initial,primary)
+  }
   if (primary) map.set(primary,initial)
   for(const [index,object] of candidates.entries()){
     if(index>6)break
-    const guessed=object.label?concept(object.label):undefined
-    const candidate=guessed&&!(guessed.shape===initial.shape.kind&&(object.candidates[0]?.p??0)<.8)
+    const caption=captionConcept(sketch,object)
+    const island=caption?.shape==="island"||drawnShore&&shoreShape(object)
+    const guessed=island?{label:"Island",shape:"island" as const}:caption??(object.label?interpretName(object.label):undefined)
+    const candidate=guessed&&(caption||!(guessed.shape===initial.shape.kind&&(object.candidates[0]?.p??0)<.8))
       ?guessed:{label:"Ink form",shape:"ink" as const}
-    const at:Point = object.placement??[round(42+object.center[0]*236),round(46+object.center[1]*106)]
-    const role:Role = candidate.shape==="island"||candidate.shape==="plant"?"decoration":"actor"
+    const at=object.placement??position(object)
+    const role:Role = island&&drawnShore?"obstacle":candidate.shape==="island"||candidate.shape==="plant"?"decoration":"actor"
     const node=addObject(scene,candidate,at,role,object,scene.level==="low"?undefined:candidate.shape==="fish"?"swim":candidate.shape==="creature"?"flap":"float")
     if(node){
       const factor=editing?.72:clamp(.67+Math.max(...object.span)*.34,.66,1)
       node.width=round(node.width*factor);node.height=round(node.height*factor)
+      if(sharedScale) size(node,object)
+      if (role==="obstacle") {
+        const scale=Math.min(1,51/Math.max(node.width,node.height))
+        node.width=round(node.width*scale);node.height=round(node.height*scale)
+        node.motion=[]
+      }
       if(editing && Math.hypot(node.x-initial.x,node.y-initial.y)<22)node.x=clamp(node.x+46+offset*6,20,295)
+      if(JSON.stringify(scene).length>MAX_SCENE_BYTES-520) {scene.nodes.pop();break}
       map.set(object,node)
     }
   }
-  const nearest = (p:Point) => [...map.entries()].map(([object,node])=>({node,range:Math.hypot(p[0]-object.center[0],p[1]-object.center[1])})).sort((a,b)=>a.range-b.range)[0]?.node
   for(const arrow of sketch.arrows){
-    const from=nearest(arrow.from), to=nearest(arrow.to)
+    const from=arrow.fromObject===undefined?undefined:map.get(sketch.objects[arrow.fromObject]!)
+    const to=arrow.toObject===undefined?undefined:map.get(sketch.objects[arrow.toObject]!)
     if(from&&to&&from!==to&&scene.links.length<24)scene.links.push({kind:"tether",from:from.id,to:to.id,offset:[0,0]})
-    else if (from&&!from.controls.includes("steer"))from.controls=["steer","pulse"]
+    else if (from&&!to&&scene.level!=="low"&&from.controls.includes("drag"))from.controls=["steer","pulse"]
+  }
+}
+
+function clearHarborMarkers(scene:Scene) {
+  const obstacles=scene.nodes.filter(node=>node.role==="obstacle"), boat=rootNode(scene)
+  const blocked=(x:number,y:number)=>obstacles.some(node=>Math.hypot(
+    (x-node.x)/(node.width*.45+boat.width*.26+5),
+    (y-node.y)/(node.height*.45+boat.height*.26+5))<1)
+  for(const marker of [boat,...scene.nodes.filter(node=>node.role==="target")]) {
+    if(!blocked(marker.x,marker.y)) continue
+    let point: {x:number;y:number;distance:number}|undefined
+    for(let x=14;x<=306;x+=6)for(let y=16;y<=170;y+=6) {
+      const distance=Math.hypot(x-marker.x,y-marker.y)
+      if((!point||distance<point.distance)&&!blocked(x,y)) point={x,y,distance}
+    }
+    if(point) { marker.x=point.x; marker.y=point.y }
   }
 }
 
 export function compose(intent:Intent):Scene {
-  const text=(intent.idea.trim()||intent.sketch?.handwriting||"").toLowerCase().slice(0,240)
+  const cue=intent.sketch?.annotations?.find(label=>label.object!==undefined&&/^(FLY|SWIM|FLAP|RACE|JUMP|BUILD|PLAY)$/.test(label.text))?.text
+  const text=(intent.idea.trim()||intent.sketch?.handwriting||cue||"").toLowerCase().slice(0,240)
   if(isScene(intent.prior)&&!/^(?:make|create|start) (?:a )?(?:new|another)|^new\b|^replace\b/.test(text))
     return edit(intent.prior,text,intent)
   const stripped=text.replace(/^(?:(?:please )?(?:make|create|build|show me|draw|animate)\s+)(?:an? |the |me )?/,"")
-  const explicit=interpretName(stripped.split(/\b(?:next to|beside|near|with|under|among|around|through|then)\b/)[0]??"")
-  const recognized = (explicit && intent.sketch?.objects.find(object=>object.label && interpretName(object.label)?.shape===explicit.shape)) ||
-    intent.sketch?.objects.find(object=>object.label) || intent.sketch?.objects[0]
-  const sketchName=recognized?.label?interpretName(recognized.label):undefined
+  const explicit=interpretName(stripped.split(/\b(?:next to|beside|near|with|under|among|around|between|through|past|then)\b/)[0]??"")
+  const objects=intent.sketch?.objects??[]
+  const drawnConcept=(object:SketchObject)=>captionConcept(intent.sketch,object)??(object.label?interpretName(object.label):undefined)
+  const recognized = (explicit && objects.find(object=>drawnConcept(object)?.shape===explicit.shape)) ||
+    objects.find(object=>captionConcept(intent.sketch,object)) ||
+    (explicit && objects.find(object=>object.candidates.some(candidate=>interpretName(candidate.label)?.shape===explicit.shape&&candidate.p>.15))) ||
+    [...objects].sort((a,b)=>Number(Boolean(drawnConcept(b)))-Number(Boolean(drawnConcept(a)))||b.span[0]*b.span[1]-a.span[0]*a.span[1])[0]
+  const sketchName=recognized?drawnConcept(recognized):undefined
   const inferred=concept(intent.legacy.subject)
   const preserved=intent.prior&&!isScene(intent.prior)&&!explicit ? concept(intent.prior.subject):undefined
   const original=explicit??sketchName??preserved??(recognized?{label:"Ink creature",shape:"ink" as const}:inferred)
-  const scene=buildInitial(intent,original,recognized,text)
-  mergeSketch(scene,intent.sketch,recognized,false)
+  const drawnShore=original.shape==="boat"&&/\bislands?\b/.test(text)&&objects.some(object=>object!==recognized&&shoreShape(object))
+  const scene=buildInitial(intent,original,recognized,text,drawnShore)
+  mergeSketch(scene,intent.sketch,recognized,false,0,drawnShore)
+  if(drawnShore) clearHarborMarkers(scene)
   const actor=rootNode(scene)
   const extensions=stripped.split(/\b(?:next to|beside|with|and|near|chases|follows|carries)\b/).slice(1,5)
   const edits:EditCommand[]=[]
