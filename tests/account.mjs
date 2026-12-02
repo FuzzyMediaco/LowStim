@@ -50,3 +50,39 @@ test("registration, session, tenant isolation and idempotent cloud saves",async 
   await api("logout",{cookie:a,data:{}});
   assert.deepEqual(await (await api("status",{cookie:a})).json(),{user:null});
 });
+
+test("project revisions preserve legacy history, handle concurrent edits and reject cross-account writes",async()=>{
+  const {api,sqlite}=fixture();
+  const password="a-long-test-passphrase";
+  const first=await api("register",{data:{name:"FirstProjectMaker",password}});
+  const owner=(await first.json()).user.id, cookie=first.headers.get("Set-Cookie").split(";")[0];
+  const second=await api("register",{data:{name:"SecondProjectMaker",password}});
+  const other=second.headers.get("Set-Cookie").split(";")[0];
+  const recipe={subject:"boat",activity:"animation",motion:"glide",prop:"none",setting:"ocean"};
+  const record={id:"old-project",title:"Original",recipe,owner};
+  assert.equal((await api("creations",{cookie,data:record})).status,200);
+  const route="projects?owner="+owner;
+  const base=(await (await api(route,{cookie})).json()).projects[0];
+  assert.equal(base.revision,1);
+
+  const writes=await Promise.all(["North","South"].map(title=>api("projects",{cookie,data:{...record,title,base:1,mutation:"edit-"+title}})));
+  assert.deepEqual(writes.map(r=>r.status).sort(),[200,409]);
+  const stored=(await (await api(route,{cookie})).json()).projects[0];
+  assert.equal(stored.revision,2);
+  const repeat=await api("projects",{cookie,data:{...record,title:stored.title,base:1,mutation:stored.mutation}});
+  assert.equal((await repeat.json()).project.revision,2);
+  assert.equal((await api(route,{cookie:other})).status,409);
+  assert.equal((await api("projects",{cookie:other,data:{...record,base:2,mutation:"masked"}})).status,409);
+  assert.equal((await api("projects",{cookie,data:{...record,base:2,mutation:"invalid",recipe:{...recipe,version:3,script:"not a scene"}}})).status,400);
+  assert.equal((await api("creations",{cookie,data:{...record,title:"Stale legacy overwrite"}})).status,409);
+
+  const removed=await api("projects",{cookie,data:{id:record.id,owner,base:2,mutation:"removal",deleted:true}});
+  assert.equal((await removed.json()).project.deleted,true);
+  assert.deepEqual((await (await api("creations",{cookie})).json()).creations,[]);
+  const history=(await (await api(route+"&id="+record.id,{cookie})).json()).history;
+  assert.deepEqual(history.map(r=>r.revision),[3,2,1]);
+  assert.equal(history[2].title,"Original");
+  const restore=await api("projects",{cookie,data:{...record,base:3,mutation:"restore"}});
+  assert.equal((await restore.json()).project.revision,4);
+  assert.equal(sqlite.prepare("SELECT title FROM creations WHERE id=?").get(record.id).title,"Original");
+});

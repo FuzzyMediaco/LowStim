@@ -1,9 +1,15 @@
 "use strict";
-function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpenRecord, onClose}) {
+function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpenRecord, onClose, onSketch, canUndo, canRedo, onUndo, onRedo, onResume}) {
   const $ = id => document.getElementById(id);
   const dialog = $("collection");
   const accounts = globalThis.LowStimAccount;
   const models = globalThis.LowStimModels;
+  $("galleryLink").hidden = Boolean(device);
+  const valid = recipe => LowStimStudio.isScene(recipe) || Forge.valid(recipe);
+  try { $("soundEnabled").checked = localStorage.getItem("lowstim.sound") === "yes"; } catch {}
+  $("soundEnabled").onchange = event => {
+    try { localStorage.setItem("lowstim.sound", event.target.checked ? "yes" : "no"); } catch {}
+  };
   const levels = {
     low: "A picture you can pick up and move.",
     medium: "Gentle movement and small interactions.",
@@ -51,6 +57,8 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     try {
       const status = await accounts.status();
       if (version !== revision) return;
+      $("syncRow").hidden = !(status.user && status.canSync);
+      $("syncEnabled").checked = status.sync;
       $("accountInfo").textContent = accountCaption(status) + (status.user ? "" : " Sign in to open your account.");
       $("accountForm").hidden = Boolean(status.user);
       $("logout").hidden = !status.user;
@@ -85,38 +93,129 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     accountAction(event.submitter?.value === "register" ? "register" : "login");
   };
   $("logout").onclick = () => accountAction("logout");
+  $("syncEnabled").onchange = async event => {
+    const checkbox = event.target;
+    checkbox.disabled = true;
+    try { await accounts.syncEnabled(checkbox.checked); }
+    catch (error) { $("accountNotice").textContent = errorMessage(error); }
+    finally { checkbox.disabled = false; await accountPanel(revision); }
+  };
 
-  async function libraryPanel(version) {
-    const list = $("saved");
-    list.replaceChildren();
-    $("savePlace").textContent = "Opening library…";
-    if (!accounts) {
-      $("savePlace").textContent = "Storage is unavailable in this edition.";
-      return;
+  let selectedProject = null;
+  function projectButton(record, draft, list) {
+    if (!valid(record.recipe)) return;
+    const row = document.createElement("div"), open = document.createElement("button"), options = document.createElement("button");
+    row.className = "project-row";
+    open.textContent = record.title || record.recipe.name || record.recipe.subject;
+    open.onclick = () => { dialog.close(); (draft ? onResume : onOpenRecord)(record); };
+    options.textContent = "···";
+    options.setAttribute("aria-label","Options for "+open.textContent);
+    options.onclick = () => {
+      $("projectOptions").hidden = false;
+      $("projectTitle").textContent = open.textContent;
+      $("projectHistory").hidden = draft;
+      $("versions").replaceChildren();
+      $("libraryNotice").textContent = "";
+      selectedProject = {record,draft};
+      $("projectOptions").scrollIntoView({block:"nearest"});
+    };
+    row.append(open,options);
+    if (record.pending&&!draft) {
+      const pending=document.createElement("small");
+      pending.textContent = "On this device";
+      row.append(pending);
     }
+    list.append(row);
+  }
+  async function libraryPanel(version) {
+    const list = $("saved"), drafts = $("drafts");
+    list.replaceChildren(); drafts.replaceChildren();
+    $("projectOptions").hidden = true; selectedProject = null;
+    $("libraryNotice").textContent = "";
+    $("savePlace").textContent = "Opening library…";
+    if (!accounts) { $("savePlace").textContent = "Storage is unavailable in this edition."; return; }
     try {
       const status = await accounts.status();
       if (version !== revision) return;
-      const records = await accounts.list();
+      const [records, localDrafts] = await Promise.all([accounts.list(),accounts.drafts()]);
       if (version !== revision) return;
       $("savePlace").textContent = accountCaption(status);
-      for (const record of records) {
-        if (!Forge.valid(record.recipe)) continue;
-        const button = document.createElement("button");
-        button.textContent = record.title || record.recipe.name || record.recipe.subject;
-        button.onclick = () => { dialog.close(); onOpenRecord(record); };
-        list.append(button);
-      }
+      for (const record of records) projectButton(record,false,list);
       if (!list.children.length) list.textContent = "Use the save icon on a creation to keep it here.";
-    } catch (error) {
-      if (version === revision) $("savePlace").textContent = errorMessage(error);
-    }
+      if (localDrafts.length) {
+        const heading=document.createElement("h3");
+        heading.textContent="Drafts on this device";
+        drafts.append(heading);
+        for (const record of localDrafts) projectButton(record,true,drafts);
+      }
+    } catch (error) { if (version === revision) $("savePlace").textContent = errorMessage(error); }
   }
 
-  const modelControls = {
-    planner: {info: $("modelInfo"), get: $("getPlanner"), file: $("importPlanner"), label: "Qwen"},
-    speech: {info: $("speechInfo"), get: $("getSpeech"), file: $("importSpeech"), label: "Whisper"}
+  $("importCreation").onclick = () => device?.importCreation ? device.importCreation() : $("projectFile").click();
+  window.slateProjectResult = (text,message) => {
+    if(typeof text==="string")receiveProject(new Blob([text],{type:"application/json"}));
+    else $("libraryNotice").textContent=message;
   };
+  async function receiveProject(file) {
+    try { await accounts.importProject(file); await libraryPanel(revision); $("libraryNotice").textContent = "Creation imported."; }
+    catch (error) { $("libraryNotice").textContent = errorMessage(error); }
+  }
+  $("projectFile").onchange = event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) void receiveProject(file);
+  };
+  $("duplicateProject").onclick = async () => {
+    const item=selectedProject;
+    if(!item)return;
+    try { await accounts.duplicate(item.record); await libraryPanel(revision); $("libraryNotice").textContent = "Copy saved."; }
+    catch (error) { $("libraryNotice").textContent = errorMessage(error); }
+  };
+  $("exportProject").onclick = () => {
+    const item=selectedProject;
+    if(!item)return;
+    try {
+      const source = JSON.stringify(accounts.portable(item.record));
+      const filename=(item.record.title.replace(/[^a-zA-Z0-9 _-]+/g,"").trim().slice(0,80)||"LowStim")+".lowstim";
+      if(device?.exportCreation){device.exportCreation(filename,source);return}
+      const url=URL.createObjectURL(new Blob([source],{type:"application/json"})), link=document.createElement("a");
+      link.href=url;link.download=filename;
+      link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    } catch(error) { $("libraryNotice").textContent = errorMessage(error); }
+  };
+  $("deleteProject").onclick = async () => {
+    const item=selectedProject;
+    if(!item||!confirm("Delete “"+item.record.title+"” from your "+(item.draft?"drafts":"library")+"?"))return;
+    try {
+      if(item.draft)await accounts.discardDraft(item.record);else await accounts.erase(item.record);
+      await libraryPanel(revision);
+    } catch(error) { $("libraryNotice").textContent = errorMessage(error); }
+  };
+  $("projectHistory").onclick = async () => {
+    const item=selectedProject, output=$("versions");
+    if(!item)return;
+    try {
+      const list=await accounts.history(item.record);
+      if(selectedProject!==item)return;
+      output.replaceChildren();
+      for (const version of list) {
+        const button=document.createElement("button");
+        button.textContent=version.savedAt ? "Restore "+new Date(version.savedAt).toLocaleString() : "Restore earlier version";
+        button.onclick=()=>{
+          dialog.close();
+          onResume({...version,revision:item.record.revision,localRevision:item.record.localRevision});
+        };
+        output.append(button);
+      }
+      if(!list.length)output.textContent="No saved versions yet.";
+    }catch(error){$("libraryNotice").textContent=errorMessage(error);}
+  };
+
+  const modelControls = {};
+  for (const [kind, info, name] of [["planner","modelInfo","Qwen"],["speech","speechInfo","Whisper"],["extended","extendedInfo","extended Qwen"]]) {
+    const suffix = kind[0].toUpperCase()+kind.slice(1);
+    modelControls[kind] = {info:$(info),get:$("get"+suffix),file:$("import"+suffix),remove:$("remove"+suffix),pause:$("pause"+suffix),label:name};
+  }
   const installing = new Set();
   let fileKind = "planner";
   async function offlinePanel() {
@@ -142,14 +241,27 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
       for (const {info} of Object.values(modelControls)) info.textContent = errorMessage(error);
       return;
     }
+    $("extendedModel").hidden = !status?.supported;
+    $("profileRow").hidden = $("unloadModels").hidden = !status?.supported;
+    if (status?.supported) {
+      $("modelProfile").querySelector('[value="planner"]').disabled = !status.compact;
+      $("modelProfile").querySelector('[value="extended"]').disabled = !status.extended;
+      $("modelProfile").value = status.planner ? status.active : "built-in";
+    }
     for (const [kind, control] of Object.entries(modelControls)) {
       if (installing.has(kind)) continue;
-      control.get.textContent = (downloaded ? "Enable " : "Download ") + control.label;
-      control.get.hidden = !status?.supported || status[kind];
-      control.file.hidden = !status?.supported || status[kind];
-      control.info.textContent = status?.[kind] ? control.label + " is ready on this device." : (
-        status?.supported ? (kind === "planner" ? "Qwen plans with the building blocks on this device (491 MB)." : "Whisper turns speech into text on this device (32 MB).") : "Local model setup is unavailable in this browser."
-      );
+      const installed = kind === "planner" ? status?.compact : status?.[kind];
+      const existing = status?.supported && !installed ? await models.downloadedBytes(kind).catch(()=>0) : 0;
+      if (installing.has(kind)) continue;
+      control.get.textContent = (existing ? "Resume " : downloaded && kind !== "extended" ? "Enable " : "Download ") + control.label;
+      control.get.hidden = control.file.hidden = !status?.supported || Boolean(installed);
+      control.remove.hidden = !installed && !existing;
+      control.pause.hidden = true;
+      const available = kind === "planner" ? "491 MB for compact language planning." : kind === "speech" ? "32 MB for English dictation." :
+        "1.12 GB for more detailed planning. " + (status?.device.memory && status.device.memory < 8 ?
+          "This device reports about " + status.device.memory + " GB of memory. Compact Qwen will use less." : "Use this on a computer with at least 8 GB of memory.");
+      control.info.textContent = installed ? control.label + " is ready on this device." :
+        status?.supported ? available + (existing ? " " + Math.floor(existing/1e6) + " MB saved." : "") : "Local model setup is unavailable in this browser.";
     }
   }
   async function setupModel(kind, file) {
@@ -157,6 +269,8 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     installing.add(kind);
     const control = modelControls[kind];
     control.get.disabled = control.file.disabled = true;
+    control.pause.hidden = false;
+    $("modelAction").textContent = "";
     const update = fraction => {
       const progress = Number.isFinite(fraction) ? " " + Math.round(Math.min(1, Math.max(0, fraction)) * 100) + "%" : "";
       control.info.textContent = (file ? "Importing " : "Downloading ") + control.label + progress + "…";
@@ -165,19 +279,38 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     try {
       if (file) await models.importFile(kind, file, update);
       else await models.install(kind, update);
+      if (kind === "planner" && models.profile() !== "extended") await models.select(kind);
+    } catch (error) { $("modelAction").textContent = errorMessage(error); }
+    finally {
       installing.delete(kind);
+      control.get.disabled = control.file.disabled = false;
       await offlinePanel();
-    } catch (error) { control.info.textContent = errorMessage(error); }
-    finally { installing.delete(kind); control.get.disabled = control.file.disabled = false; }
+    }
   }
   for (const [kind, control] of Object.entries(modelControls)) {
     control.get.onclick = () => setupModel(kind);
     control.file.onclick = () => {
       fileKind = kind;
-      $("modelFile").accept = kind === "planner" ? ".gguf" : ".bin";
+      $("modelFile").accept = kind === "speech" ? ".bin" : ".gguf";
       $("modelFile").click();
     };
+    control.pause.onclick = () => models.cancelInstall(kind);
+    control.remove.onclick = async () => {
+      control.remove.disabled = true;
+      try { await models.remove(kind); $("modelAction").textContent = "Model files removed from this device."; }
+      catch (error) { $("modelAction").textContent = errorMessage(error); }
+      finally { control.remove.disabled = false; await offlinePanel(); }
+    };
   }
+  $("modelProfile").onchange = async event => {
+    try { await models.select(event.target.value); $("modelAction").textContent = ""; }
+    catch (error) { $("modelAction").textContent = errorMessage(error); }
+    await offlinePanel();
+  };
+  $("unloadModels").onclick = async () => {
+    try { await Promise.all([models.unload(),models.unload("speech")]); $("modelAction").textContent = "Model memory released."; }
+    catch (error) { $("modelAction").textContent = errorMessage(error); }
+  };
   $("modelFile").onchange = () => {
     const file = $("modelFile").files[0];
     $("modelFile").value = "";
@@ -208,7 +341,15 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
       item.setAttribute("aria-pressed", active);
       $("panel-" + item.dataset.tab).hidden = !active;
     }
-    $("refine").hidden = !current();
+    $("refine").hidden = $("drawMore").hidden = !current();
+    $("undo").hidden = !canUndo();
+    $("redo").hidden = !canRedo();
+    $("resumeDraft").hidden = true;
+    if (tab === "slate" && !current()) accounts?.getDraft?.().then(item => {
+      if (version !== revision || !item || !valid(item.recipe)) return;
+      $("resumeDraft").hidden = false;
+      $("resumeDraft").onclick = () => { dialog.close(); onResume(item); };
+    }).catch(() => {});
     if (tab === "library") libraryPanel(version);
     if (tab === "account") accountPanel(version);
     if (tab === "offline") offlinePanel();
@@ -217,6 +358,10 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
   $("close").onclick = () => dialog.close();
   $("new").onclick = () => { dialog.close(); onNew(); };
   $("refine").onclick = () => { dialog.close(); onRefine(); };
+  $("drawMore").onclick = () => { dialog.close(); onSketch("draw"); };
+  $("writeInk").onclick = () => { dialog.close(); onSketch("handwriting"); };
+  $("undo").onclick = () => { dialog.close(); onUndo(); };
+  $("redo").onclick = () => { dialog.close(); onRedo(); };
   dialog.addEventListener("close", () => {
     revision++;
     $("password").value = "";
@@ -234,6 +379,7 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
       if (!dialog.open) dialog.showModal();
     },
     get level() { return level; },
+    get sound() { return $("soundEnabled").checked; },
     get openNow() { return dialog.open; }
   };
 }

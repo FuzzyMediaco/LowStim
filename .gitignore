@@ -10,3 +10,5 @@ vosk-model-*/
 
 # Reproducible download artifacts. The build scripts retain hashes and pinned upstreams.
 dist/download/
+node_modules/
+*.tsbuildinfo

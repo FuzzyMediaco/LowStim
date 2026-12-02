@@ -27,8 +27,8 @@ final class OfflineSpeech {
 
     OfflineSpeech(Context context) { this.context = context.getApplicationContext(); }
 
-    synchronized void start(BiConsumer<String, String> result) {
-        if (active) return;
+    synchronized boolean start(BiConsumer<String, String> result) {
+        if (active) return false;
         stop = false;
         canceled = false;
         active = true;
@@ -42,6 +42,7 @@ final class OfflineSpeech {
                 synchronized (this) { active = false; }
             }
         });
+        return true;
     }
 
     void stop() { stop = true; }

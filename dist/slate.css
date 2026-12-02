@@ -118,3 +118,13 @@ fieldset { border: 0; margin: 0; padding: 0; }
   .tabs { padding: 0 7px; }
   .levels span { font-size: 15px; }
 }
+
+.choice { display:flex; min-height:38px; gap:9px; align-items:center; margin-top:12px; color:#444; }
+.choice input { accent-color:#222; width:18px; height:18px; }
+select { min-height:38px; color:#171717; border:1px solid #b6b6b6; background:#fff; padding:4px 8px; font:inherit; }
+details { padding:10px 0; }
+summary { cursor:pointer; min-height:30px; }
+.project-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 6px; margin-top:6px; }
+.project-row button:first-child { text-align:left; }
+.project-row small { grid-column:1/-1; color:#595959; padding-left:6px; }
+#projectOptions { margin:12px 0 0; padding:10px 0 0; border-top:1px solid #d3d3d0; }

@@ -24,7 +24,7 @@ fetch_source https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v
 model="$work/tiny.en.bin"
 if [[ ! -f "$model" ]]; then
     curl --fail --silent --show-error --location --retry 3 \
-        https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -o "$model.part"
+        https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en-q5_1.bin -o "$model.part"
     mv "$model.part" "$model"
 fi
 python - "$model" <<'PY'
@@ -32,7 +32,7 @@ import hashlib
 import sys
 with open(sys.argv[1], "rb") as model:
     digest = hashlib.file_digest(model, "sha256").hexdigest()
-if digest != "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f":
+if digest != "c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b":
     raise SystemExit("The bundled speech model failed its checksum.")
 PY
 

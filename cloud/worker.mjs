@@ -1,3 +1,4 @@
+import {projects} from "./projects.mjs";
 const encoder = new TextEncoder();
 const sessionSeconds = 60 * 60 * 24 * 30;
 const cookieName = "__Host-lowstim";
@@ -103,6 +104,10 @@ async function api(request, db, url) {
     if (session) await db.prepare("DELETE FROM sessions WHERE digest=?").bind(session.hash).run();
     return json({user: null}, 200, {"Set-Cookie": cookie("", 0)});
   }
+  if (path === "/api/projects") {
+    if (!session) return json({error:"Sign in to sync your library."},401);
+    return projects(request,db,url,session.user.id,json,readBody);
+  }
   if (path !== "/api/creations") return json({error: "Unknown route."}, 404);
   if (!session) return json({error: "Sign in to open this library."}, 401);
   if (method === "GET") {
@@ -117,8 +122,14 @@ async function api(request, db, url) {
       !recipe || typeof recipe !== "object" || Array.isArray(recipe) || typeof recipe.subject !== "string" || recipe.subject.length > 160) {
     return json({error: "This creation could not be saved."}, 400);
   }
-  await db.prepare("INSERT INTO creations(account_id,id,title,recipe,saved_at) VALUES (?,?,?,?,?) ON CONFLICT(account_id,id) DO UPDATE SET title=excluded.title,recipe=excluded.recipe")
-    .bind(session.user.id, id, title.trim(), JSON.stringify(recipe), Date.now()).run();
+  const serialized = JSON.stringify(recipe), name = title.trim();
+  const write = await db.prepare(`INSERT INTO creations(account_id,id,title,recipe,saved_at)
+    SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS(SELECT 1 FROM project_heads WHERE account_id=?1 AND id=?2)
+    ON CONFLICT(account_id,id) DO NOTHING`).bind(session.user.id, id, name, serialized, Date.now()).run();
+  if (!Number(write.meta.changes)) {
+    const current = await db.prepare("SELECT title,recipe FROM creations WHERE account_id=? AND id=?").bind(session.user.id,id).first();
+    if (current?.title !== name || current?.recipe !== serialized) return json({error:"This project has a different version. Update LowStim to sync edits."},409);
+  }
   return json({id});
 }
 
@@ -194,7 +205,7 @@ async function download(request, env, url, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (["/download/LowStim-complete.zip","/download/LowStim-Android-ARM64.zip"].includes(url.pathname) || url.pathname.startsWith("/model-packs/")) return download(request, env, url, ctx);
+    if (["/download/LowStim-complete.zip","/download/LowStim-Android-ARM64.zip"].includes(url.pathname) || url.pathname.startsWith("/model-packs/") || /^\/download\/releases\/v[0-9.]+\/LowStim-[A-Za-z0-9-]+\.zip$/.test(url.pathname)) return download(request, env, url, ctx);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
       return await api(request, env.DB, url);

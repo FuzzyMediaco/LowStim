@@ -24,8 +24,10 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   const isHome = url.pathname === new URL(".", self.registration.scope).pathname;
-  if (isHome || shellURLs.has(url.href)) {
-    const key = isHome ? new URL("index.html", self.registration.scope).href : req.url;
+  const html = req.mode === "navigate" && !url.pathname.endsWith(".html") ?
+    new URL(url.pathname+".html",url.origin).href : null;
+  if (isHome || shellURLs.has(url.href) || html && shellURLs.has(html)) {
+    const key = isHome ? new URL("index.html", self.registration.scope).href : shellURLs.has(url.href) ? req.url : html;
     event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) || fetch(req)));
   }
 });

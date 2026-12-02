@@ -4,9 +4,10 @@
   const local = path => new URL(path, base).href;
   const cacheName = "lowstim-verified-weights-v1";
   const installs = new Map();
-  let catalogPromise, qwenPromise, whisperPromise, mic;
+  let catalogPromise, qwenPromise, whisperPromise, mic, voiceJob, vaultPromise;
+  let active = "planner", planning = false, plannerGeneration = 0;
+  try { const saved=localStorage.getItem("lowstim.model.profile"); if (saved==="extended"||saved==="built-in") active=saved; } catch {}
   const supported = () => isSecureContext && !!globalThis.WebAssembly && !!globalThis.caches && !!globalThis.Worker;
-  const fileKey = info => local("model-files/" + info.sha256);
 
   function catalog() {
     if (!catalogPromise) catalogPromise = fetch(local("model-assets.json")).then(response => {
@@ -15,89 +16,102 @@
     }).catch(error => { catalogPromise = null; throw error; });
     return catalogPromise;
   }
-
   async function modelInfo(kind) {
-    const info = (await catalog()).weights[kind];
+    const manifest = await catalog();
+    const info = manifest.weights[kind] || manifest.alternates?.[kind];
     if (!info) throw new Error("Unknown local model.");
     return info;
   }
-
+  function vault() {
+    vaultPromise ??= caches.open(cacheName).then(cache=>LowStimModelTransfer.storeModels({
+      cache,base,hash:async()=>{
+        await import(local("model-runtime/sha256.js"));
+        return globalThis.hashwasm.createSHA256();
+      }
+    })).catch(error => {vaultPromise = null; throw error;});
+    return vaultPromise;
+  }
+  const probe = () => ({
+    memory: Number(navigator.deviceMemory) || null,
+    threads: crossOriginIsolated ? Math.max(1,Math.min(4,navigator.hardwareConcurrency||1)) : 1
+  });
   async function status() {
-    if (!supported()) return { supported: false, planner: false, speech: false };
-    const [manifest, cache] = await Promise.all([catalog(), caches.open(cacheName)]);
-    const present = new Set((await cache.keys()).map(request => request.url));
-    return {
-      supported: true,
-      planner: present.has(fileKey(manifest.weights.planner)),
-      speech: present.has(fileKey(manifest.weights.speech))
-    };
+    const device = probe();
+    if (!supported()) return {supported:false,planner:false,compact:false,speech:false,extended:false,active,device};
+    const [manifest,store] = await Promise.all([catalog(),vault()]);
+    const [compact,speech,extended] = await Promise.all([
+      store.ready(manifest.weights.planner),store.ready(manifest.weights.speech),store.ready(manifest.alternates.extended)
+    ]);
+    return {supported:true,planner:active==="extended"?extended:active==="planner"?compact:false,compact,speech,extended,active,device};
   }
-
-  async function store(kind, file, progress) {
-    if (!supported()) throw new Error("Local models need HTTPS or localhost and a browser with WebAssembly and local storage.");
-    const info = await modelInfo(kind);
-    const cache = await caches.open(cacheName);
-    if (await cache.match(fileKey(info))) { progress(1); return; }
-    if (file && file.size !== info.bytes) throw new Error("Choose the complete " + info.name + " model file.");
-    const space = await navigator.storage?.estimate?.();
-    if (space?.quota && space.quota - space.usage < info.bytes) throw new Error("Free more device storage before installing " + info.name + ".");
-    await navigator.storage?.persist?.().catch(() => {});
-    await import(local("model-runtime/sha256.js"));
-    const hash = await globalThis.hashwasm.createSHA256();
-    let source;
-    if (file) {
-      source = file.stream();
-    } else {
-      let response;
-      {
-        const filename = info.url.slice(info.url.lastIndexOf("/") + 1);
-        const bundled = await fetch(local("model-packs/" + filename)).catch(() => null);
-        const size = Number(bundled?.headers.get("content-length"));
-        if (bundled?.ok && (!size || size === info.bytes) && !bundled.headers.get("content-type")?.includes("text/html")) response = bundled;
-        else await bundled?.body?.cancel();
-      }
-      response ??= await fetch(info.url, { credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!response.ok || !response.body) throw new Error("The model download failed. Retry or import a file.");
-      source = response.body;
-    }
-    let length = 0, last = 0;
-    const verified = source.pipeThrough(new TransformStream({
-      transform(part, controller) {
-        length += part.byteLength;
-        if (length > info.bytes) throw new Error("Unexpected model size.");
-        hash.update(part);
-        controller.enqueue(part);
-        if (performance.now() - last > 160) { progress(Math.min(.99, length / info.bytes)); last = performance.now(); }
-      },
-      flush() {
-        if (length !== info.bytes || hash.digest("hex") !== info.sha256) throw new Error("Model verification failed. Download the complete file again.");
-      }
-    }));
-    // Cache.put commits only after the verified stream closes. An interrupted install stays invisible.
-    await cache.put(fileKey(info), new Response(verified, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(info.bytes) } }));
-    progress(1);
+  function modelLock(info, action) {
+    return navigator.locks ? navigator.locks.request("lowstim-model-" + info.sha256,action) : action();
   }
-
-  function provision(kind, file, progress = () => {}) {
-    if (!installs.has(kind)) installs.set(kind, store(kind, file, progress).finally(() => installs.delete(kind)));
-    return installs.get(kind);
+  function provision(kind,file,progress=()=>{}) {
+    if (installs.has(kind)) return installs.get(kind).result;
+    const controller = new AbortController();
+    const result = (async()=>{
+      if(!supported())throw new Error("Local models need HTTPS or localhost and a browser with WebAssembly and local storage.");
+      const [info,store]=await Promise.all([modelInfo(kind),vault()]);
+      await navigator.storage?.persist?.().catch(()=>{});
+      return modelLock(info,()=>store.transfer(info,{file,signal:controller.signal,progress}));
+    })().finally(()=>installs.delete(kind));
+    installs.set(kind,{controller,result});
+    return result;
   }
-
   async function modelBlob(kind) {
-    const info = await modelInfo(kind);
-    const response = await (await caches.open(cacheName)).match(fileKey(info));
-    if (!response) throw new Error("Install " + info.name + " in the slate menu first.");
-    return response.blob();
+    const [store,info] = await Promise.all([vault(),modelInfo(kind)]);
+    return store.blob(info);
+  }
+  async function unload(kind="planner") {
+    if (kind === "speech") {
+      const old = whisperPromise;
+      whisperPromise = null;
+      const engine = await old?.catch(()=>null);
+      await engine?.release?.();
+      return;
+    }
+    plannerGeneration++;
+    const old = qwenPromise;
+    qwenPromise = null;
+    const engine = await old?.catch(()=>null);
+    await engine?.exit?.().catch(()=>{});
+  }
+  async function select(kind) {
+    if(!["planner","extended","built-in"].includes(kind))throw new Error("Unknown planning model.");
+    if(kind!=="built-in") {
+      const [info,store]=await Promise.all([modelInfo(kind),vault()]);
+      if(!await store.ready(info))throw new Error("Install this model first.");
+    }
+    if(active===kind)return;
+    if(planning)throw new Error("Wait for this creation to finish or cancel it first.");
+    await unload();
+    active=kind;
+    try { localStorage.setItem("lowstim.model.profile",kind); } catch {}
+  }
+  async function remove(kind) {
+    if (planning && kind === active || kind === "speech" && (mic || voiceJob)) throw new Error("Finish using this model before removing it.");
+    const job=installs.get(kind);
+    job?.controller.abort();
+    await job?.result.catch(()=>{});
+    const [info,store]=await Promise.all([modelInfo(kind),vault()]);
+    if(kind===active){await unload();active="planner";try{localStorage.removeItem("lowstim.model.profile");}catch{}}
+    if(kind==="speech") await unload("speech");
+    return modelLock(info,()=>store.remove(info));
+  }
+  async function downloadedBytes(kind) {
+    const [info,store]=await Promise.all([modelInfo(kind),vault()]);
+    return store.progress(info);
   }
 
-  async function loadQwen() {
-    const [{ Wllama }, model] = await Promise.all([import(local("model-runtime/wllama/index.js")), modelBlob("planner")]);
+  async function loadQwen(profile) {
+    const [{ Wllama }, model] = await Promise.all([import(local("model-runtime/wllama/index.js")), modelBlob(profile)]);
     const engine = new Wllama({ default: local("model-runtime/wllama/wllama.wasm") }, { suppressNativeLog: true });
     engine.setCompat(null); // Keep all executables local, including on older browsers.
     try {
-      const options = { n_ctx: 2048, n_batch: 128, n_threads: Math.min(4, navigator.hardwareConcurrency || 1), n_gpu_layers: 0 };
+      const options = { n_ctx: 2048, n_batch: 128, n_threads: probe().threads, n_gpu_layers: 0 };
       const { adapter } = await catalog();
-      if (adapter) {
+      if (adapter && profile === "planner") {
         const response = await fetch(local(adapter.path));
         if (!response.ok) throw new Error("The LowStim scene adapter could not be loaded.");
         const bytes = await response.arrayBuffer();
@@ -114,16 +128,30 @@
     }
   }
 
-  let planning = false;
   async function plan(prompt, grammar, signal) {
     if (planning) throw new Error("The local planner is already making a scene.");
+    const profile = active, id = plannerGeneration;
+    const timeout = AbortSignal.timeout(profile==="extended"?180000:90000);
+    const stop = signal ? AbortSignal.any([signal,timeout]) : timeout;
     planning = true;
     try {
-      if (!qwenPromise) qwenPromise = loadQwen().catch(error => { qwenPromise = null; throw error; });
-      const engine = await qwenPromise;
-      const result = await engine.createCompletion({ prompt, grammar, max_tokens: 160, temperature: .65, abortSignal: signal });
+      stop.throwIfAborted();
+      qwenPromise ??= loadQwen(profile).catch(error => { if(id===plannerGeneration)qwenPromise=null; throw error; });
+      const result = await Promise.race([
+        qwenPromise.then(engine=>{
+          stop.throwIfAborted();
+          return engine.createCompletion({prompt,grammar,max_tokens:185,temperature:.55,abortSignal:stop});
+        }),
+        new Promise((_,reject)=>{stop.onabort=()=>reject(stop.reason)})
+      ]);
       return result.choices[0].text;
-    } finally { planning = false; }
+    } catch (error) {
+      if(stop.aborted) void unload();
+      throw error;
+    } finally {
+      stop.onabort=null;
+      planning=false;
+    }
   }
 
   async function loadWhisper() {
@@ -166,18 +194,31 @@
     if (m.context && m.context.state !== "closed") await m.context.close().catch(() => {});
   }
 
+  async function cancelVoice() {
+    if (voiceJob) voiceJob.cancelled=true;
+    const m=mic;
+    mic=null;
+    if(m)await release(m);
+  }
   async function stopVoice() {
     if (!mic) return;
     const m = mic;
     mic = null;
+    voiceJob = m;
     await release(m);
-    if (!m.total) { m.done("", "The recording was empty."); return; }
-    try { m.done(await transcribe(pcm16k(m.parts, m.total, m.context.sampleRate)), ""); }
-    catch (error) { m.done("", error.message || "Whisper could not transcribe the recording."); }
+    try {
+      if (!m.total) { if(!m.cancelled)m.done("", "The recording was empty."); return; }
+      const transcript = await transcribe(pcm16k(m.parts, m.total, m.context.sampleRate));
+      if(!m.cancelled)m.done(transcript, "");
+    } catch (error) {
+      if(!m.cancelled)m.done("", error.message || "Whisper could not transcribe the recording.");
+    } finally {
+      if(voiceJob===m)voiceJob=null;
+    }
   }
 
   async function listen(done) {
-    if (mic) throw new Error("The microphone is already listening.");
+    if (mic || voiceJob) throw new Error("The previous recording is still finishing.");
     if (!(await status()).speech) throw new Error("Install Whisper in the slate menu first.");
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone access needs HTTPS or localhost.");
     const m = { done, parts: [], total: 0 };
@@ -187,9 +228,9 @@
       if (mic !== m) { await release(m); return; }
       m.context = new AudioContext();
       await m.context.audioWorklet.addModule(local("mic-worklet.js"));
-      if (mic !== m) return;
+      if (mic !== m) { await release(m); return; }
       await m.context.resume();
-      if (mic !== m) return;
+      if (mic !== m) { await release(m); return; }
       m.source = m.context.createMediaStreamSource(m.stream);
       m.node = new AudioWorkletNode(m.context, "slate-microphone", { numberOfOutputs: 0 });
       m.node.port.onmessage = event => {
@@ -199,7 +240,7 @@
         else stopVoice();
       };
       m.source.connect(m.node);
-      m.timer = setTimeout(stopVoice, 30000);
+      m.timer = setTimeout(stopVoice, 20000);
     } catch (error) {
       if (mic === m) mic = null;
       await release(m);
@@ -208,8 +249,10 @@
   }
 
   globalThis.LowStimModels = {
-    status, install: (kind, progress) => provision(kind, null, progress),
-    importFile: (kind, file, progress) => provision(kind, file, progress),
-    plan, listen, stopVoice, transcribe
+    status, plan, listen, stopVoice, cancelVoice, transcribe, select, remove, downloadedBytes, modelInfo,
+    profile:()=>active, unload,
+    install:(kind,progress)=>provision(kind,null,progress),
+    importFile:(kind,file,progress)=>provision(kind,file,progress),
+    cancelInstall:kind=>installs.get(kind)?.controller.abort(new Error("Download paused. Resume to continue where it stopped."))
   };
 })();

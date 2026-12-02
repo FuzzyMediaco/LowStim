@@ -57,6 +57,15 @@
       if(mic===m){mic=null;window.slateVoiceResult?.("","Microphone access is unavailable. You can still type or draw.");}
     }
   }
+  async function cancelVoice(){
+    const m=mic;
+    if(!m)return;
+    mic=null;
+    clearTimeout(m.timer);
+    stopTracks(m.stream);
+    if(m.node){m.node.disconnect();m.source.disconnect();}
+    if(m.ctx && m.ctx.state!=="closed")await m.ctx.close().catch(()=>{});
+  }
   window.SlateDevice={
     hasModel:()=>api.hasModel(),
     importModel:async ()=>{
@@ -71,7 +80,7 @@
       try{window.slatePlanResult?.(id,await api.plan(prompt,grammar));}
       catch{window.slatePlanResult?.(id,"");}
     },
-    listen,stopVoice,
+    listen,stopVoice,cancelVoice,
     say:line=>{
       const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&/^en/.test(v.lang));
       if(voice){const utterance=new SpeechSynthesisUtterance(line);utterance.voice=voice;speechSynthesis.speak(utterance);}

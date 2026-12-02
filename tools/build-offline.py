@@ -5,8 +5,18 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
+import stat
 import tempfile
 import zipfile
+
+def pack_file(archive, path, relative, executable=False):
+    entry = zipfile.ZipInfo(relative, date_time=(1980,1,1,0,0,0))
+    entry.create_system = 3
+    entry.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    with archive.open(entry, "w") as target, path.open("rb") as source:
+        shutil.copyfileobj(source,target)
 
 root = Path(__file__).resolve().parents[1]
 dist = root / "dist"
@@ -29,8 +39,8 @@ if args.archive:
         output = Path(tmp) / "lowstim.zip"
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=8) as bundle:
             for file in [*assets, dist / "sw.js"]:
-                bundle.write(file, "LowStim/slate/" + file.relative_to(dist).as_posix())
-            bundle.write(root / "download/Read me.txt", "LowStim/Read me.txt")
+                pack_file(bundle, file, "LowStim/slate/" + file.relative_to(dist).as_posix())
+            pack_file(bundle, root / "download/Read me.txt", "LowStim/Read me.txt")
             for platform, arch, name in [
                 ("windows", "amd64", "LowStim-Windows-x64.exe"),
                 ("darwin", "arm64", "LowStim-Mac-Apple-Silicon"),
@@ -40,7 +50,6 @@ if args.archive:
                 target = Path(tmp) / name
                 subprocess.run([args.go, "build", "-trimpath", "-ldflags=-s -w -buildid=", "-o", str(target), "./download/launcher.go"], check=True, cwd=root,
                                env=dict(os.environ, GOOS=platform, GOARCH=arch, CGO_ENABLED="0", GOTOOLCHAIN="local"))
-                bundle.write(target, "LowStim/" + name)
-        import shutil
+                pack_file(bundle, target, "LowStim/" + name, executable=True)
         shutil.copyfile(output, args.archive)
     print(args.archive, args.archive.stat().st_size, "bytes")

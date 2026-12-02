@@ -17,6 +17,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.DataInputStream;
 import java.io.FileOutputStream;
@@ -27,7 +30,8 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final String ASSET_ORIGIN = "https://slate.appassets.androidplatform.net";
-    private static final int MICROPHONE = 13, MODEL_PICKER = 14;
+    private static final int MICROPHONE = 13, MODEL_PICKER = 14, PROJECT_IMPORT = 15, PROJECT_EXPORT = 16;
+    private static final int MAX_PROJECT_BYTES = 96000;
     private static final long MAX_MODEL_BYTES = 3_000_000_000L;
     private static final ExecutorService MODEL_WORKER = Executors.newSingleThreadExecutor();
     private static final boolean NATIVE_AVAILABLE;
@@ -50,7 +54,8 @@ public final class MainActivity extends Activity {
     private OfflineSpeech speech;
     private TextToSpeech tts;
     private boolean ttsReady;
-    private boolean choosing, destroyed;
+    private boolean choosing, destroyed, voiceRequested;
+    private String projectExport;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -148,7 +153,36 @@ public final class MainActivity extends Activity {
                 catch (RuntimeException failure) { choosing = false; modelResult("File picker is unavailable."); }
             });
         }
-        @JavascriptInterface public void listen() { runOnUiThread(() -> beginVoice()); }
+        @JavascriptInterface public void listen() { runOnUiThread(() -> { voiceRequested = true; beginVoice(); }); }
+        @JavascriptInterface public void cancelVoice() {
+            runOnUiThread(() -> { voiceRequested = false; speech.cancel(); });
+        }
+        @JavascriptInterface public void importCreation() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                try { startActivityForResult(intent, PROJECT_IMPORT); }
+                catch (Exception unavailable) { projectResult(null, "File picker is unavailable."); }
+            });
+        }
+        @JavascriptInterface public void exportCreation(String filename, String json) {
+            if (json == null || json.getBytes(StandardCharsets.UTF_8).length > MAX_PROJECT_BYTES ||
+                    filename == null || !filename.matches("[A-Za-z0-9 _-]{1,80}\\.lowstim")) {
+                projectResult(null, "This creation could not be exported.");
+                return;
+            }
+            runOnUiThread(() -> {
+                if (projectExport != null) return;
+                projectExport = json;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                intent.putExtra(Intent.EXTRA_TITLE, filename);
+                try { startActivityForResult(intent, PROJECT_EXPORT); }
+                catch (Exception unavailable) { projectExport = null; projectResult(null,"File picker is unavailable."); }
+            });
+        }
         @JavascriptInterface public void stopVoice() {
             runOnUiThread(() -> speech.stop());
         }
@@ -160,23 +194,33 @@ public final class MainActivity extends Activity {
     }
 
     private void beginVoice() {
-        if (destroyed) return;
+        if (destroyed || !voiceRequested) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE);
             return;
         }
-        speech.start(this::voiceResult);
+        voiceRequested = false;
+        if (!speech.start(this::voiceResult)) voiceResult("", "The previous recording is still finishing.");
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
-        if (code != MICROPHONE) return;
+        if (code != MICROPHONE || !voiceRequested) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) beginVoice();
-        else voiceResult("", "Microphone permission is needed to speak. You can still draw or type.");
+        else { voiceRequested = false; voiceResult("", "Microphone permission is needed to speak. You can still draw or type."); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PROJECT_IMPORT || request == PROJECT_EXPORT) {
+            String export = projectExport;
+            if (request == PROJECT_EXPORT) projectExport = null;
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                Uri file = data.getData();
+                MODEL_WORKER.execute(() -> projectFile(request, file, export));
+            }
+            return;
+        }
         if (request != MODEL_PICKER) return;
         choosing = false;
         if (result != RESULT_OK || data == null || data.getData() == null) {
@@ -186,6 +230,36 @@ public final class MainActivity extends Activity {
         final Uri source = data.getData();
         script("document.querySelector('#model').disabled=true;document.querySelector('#modelInfo').textContent='Copying the model to this phone…';");
         MODEL_WORKER.execute(() -> copyModel(source));
+    }
+
+    private void projectResult(String text, String message) {
+        script("window.slateProjectResult?.(" + (text == null ? "null" : JSONObject.quote(text)) +
+                "," + JSONObject.quote(message) + ")");
+    }
+
+    private void projectFile(int request, Uri file, String export) {
+        try {
+            if (request == PROJECT_IMPORT) {
+                try (InputStream stream = getContentResolver().openInputStream(file)) {
+                    if (stream == null) throw new IOException("Missing file");
+                    ByteArrayOutputStream contents = new ByteArrayOutputStream();
+                    byte[] bytes = new byte[4096];
+                    for (int n; (n = stream.read(bytes)) != -1;) {
+                        if (contents.size() + n > MAX_PROJECT_BYTES) throw new IOException("Project too large");
+                        contents.write(bytes, 0, n);
+                    }
+                    projectResult(new String(contents.toByteArray(), StandardCharsets.UTF_8), "");
+                }
+            } else {
+                try (OutputStream stream = getContentResolver().openOutputStream(file, "wt")) {
+                    if (stream == null || export == null) throw new IOException("Missing file");
+                    stream.write(export.getBytes(StandardCharsets.UTF_8));
+                    projectResult(null, "Creation exported.");
+                }
+            }
+        } catch (IOException | SecurityException unavailable) {
+            projectResult(null, "The creation file could not be read or written.");
+        }
     }
 
     private void copyModel(Uri source) {
@@ -221,6 +295,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
+        voiceRequested = false;
         if (speech != null) speech.cancel();
         script("window.slatePauseVoice?.();");
     }

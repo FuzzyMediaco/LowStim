@@ -2,6 +2,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const canvas = $("surface"), ctx = canvas.getContext("2d");
+  const studioEngine = globalThis.LowStimStudio;
+  const engineFor = state => state?.recipe.version === 3 ? studioEngine : World;
   const film = document.createElement("canvas");
   film.width = World.W; film.height = World.H;
   const ink = film.getContext("2d");
@@ -13,12 +15,18 @@
   let drawing = null, touch = null, lastTap = null, anchor = null;
   let sketchTimer, holdTimer, feedbackTimer, transcriptTimer, frameId = 0, previousTime = 0;
   let generation = 0, busy = false, saved = false, saving = false, planController = null;
-  let previewingSpeech = false;
+  let previewingSpeech = false, sketchMode = null, soundContext;
+  const past = [], future = [], discardedStrokes = [];
   let voiceSession = null, nativeVoice = null, nativePlan = null, activeKey = null;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const studio = createStudioMenu({
     device, current: () => scene, lastPlanner: () => lastPlanner,
     onNew: newSlate, onRefine: () => openChooser(center(), true), onOpenRecord: showSaved,
+    onSketch: mode => { sketchMode = mode; tools(null); feedback(mode === "handwriting" ? "Write across the slate, then pause." : "Draw where you want to add something.", null, 5500); },
+    canUndo: () => Boolean(strokes.length || past.length),
+    canRedo: () => Boolean(discardedStrokes.length || future.length),
+    onUndo: () => undo(false), onRedo: () => undo(true),
+    onResume: item => { showRecipe(item.recipe,item,false); },
     onClose: () => { if (popover.hidden) canvas.focus({preventScroll: true}); renderSoon(); }
   });
 
@@ -127,14 +135,16 @@
     if (scene) {
       const dt = previousTime ? Math.min(0.05, (time - previousTime) / 1000) : 0;
       if (!busy && !studio.openNow && !document.hidden) {
-        World.step(scene, dt * (reducedMotion.matches && scene.recipe.activity === "animation" ? 0.45 : 1));
+        const engine = engineFor(scene);
+        engine.setReduced?.(scene,reducedMotion.matches);
+        engine.step(scene, dt * (reducedMotion.matches && scene.recipe.activity === "animation" ? 0.45 : 1));
       }
-      const hint = World.hint?.(scene) || "";
-      const goal = World.statusLabel?.(scene) || "";
+      const hint = engineFor(scene).hint?.(scene) || "";
+      const goal = engineFor(scene).statusLabel?.(scene) || "";
       if ($("sceneInstruction").textContent !== hint) $("sceneInstruction").textContent = hint;
       if ($("sceneGoal").textContent !== goal) $("sceneGoal").textContent = goal;
       $("sceneHint").hidden = busy || (!hint && !goal);
-      World.paint(ink, scene);
+      engineFor(scene).paint(ink, scene);
       ctx.globalAlpha = progress;
       ctx.drawImage(film, size.x, size.y, size.w, size.h);
       ctx.globalAlpha = 1;
@@ -156,7 +166,7 @@
     }
     for (const stroke of strokes) drawLine(stroke);
     previousTime = time;
-    if (scene && !studio.openNow && !document.hidden && !busy) renderSoon();
+    if (scene && !studio.openNow && !document.hidden && !busy && (!scene.quiet || scene.pointer || transition)) renderSoon();
   }
   function renderSoon() { if (!frameId) frameId = requestAnimationFrame(paint); }
   function setSaveIcon() {
@@ -167,15 +177,35 @@
   }
   function resetPointer() {
     clearTimeout(holdTimer);
-    if (touch?.playing && scene) World.cancel(scene);
+    if (touch?.playing && scene) engineFor(scene).cancel(scene);
     const old = touch;
     touch = null; drawing = null; activeKey = null;
     if (old && canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
   }
-  function newSlate() {
+  const snapshot = () => record ? {record, saved} : null;
+  function rememberState() {
+    past.push(snapshot());
+    if (past.length > 30) past.shift();
+    future.length = 0;
+  }
+  function undo(redo) {
+    if (drawing || busy || voiceSession) return;
+    if (!redo && strokes.length) {
+      discardedStrokes.push(strokes.pop()); clearTimeout(sketchTimer); renderSoon(); return;
+    }
+    if (redo && discardedStrokes.length) { strokes.push(discardedStrokes.pop()); renderSoon(); return; }
+    const source = redo ? future : past, destination = redo ? past : future;
+    if (!source.length) return;
+    destination.push(snapshot());
+    const state = source.pop();
+    if (state) showRecipe(state.record.recipe,state.record,state.saved);
+    else clearSlate();
+  }
+  function newSlate() { rememberState(); clearSlate(); }
+  function clearSlate() {
     generation++; busy = false; cancelVoice(); stopPlan(); resetPointer();
     clearTimeout(sketchTimer); lastTap = null;
-    scene = null; transition = null; record = null; saved = false; saving = false; strokes = []; input.value = "";
+    scene = null; transition = null; record = null; saved = false; saving = false; strokes = []; discardedStrokes.length = 0; sketchMode = null; input.value = "";
     $("sceneTools").hidden = true; $("sceneHint").hidden = true; resize();
     canvas.setAttribute("aria-label", blankLabel);
     input.blur(); tools(null); feedback(); previousTime = 0; renderSoon();
@@ -194,16 +224,26 @@
   }
   function showRecipe(recipe, item, alreadySaved) {
     resetPointer();
-    scene = World.start(recipe); scene.domHints = true; resize();
+    scene = (studioEngine.isScene(recipe) ? studioEngine : World).start(recipe,reducedMotion.matches);
+    scene.domHints = true; resize();
     transition = !alreadySaved ? sketchTransition(strokes) : null;
-    strokes = []; input.value = ""; input.blur(); tools(null);
+    strokes = []; sketchMode = null; discardedStrokes.length = 0; input.value = ""; input.blur(); tools(null);
     record = item; saved = alreadySaved; saving = false; setSaveIcon(); $("sceneTools").hidden = false;
     const title = record.title || recipe.name || recipe.subject;
-    canvas.setAttribute("aria-label", title + ". " + (World.hint?.(scene) || "Interactive scene.") + " Open the slate menu to change it.");
+    canvas.setAttribute("aria-label", title + ". " + (engineFor(scene).hint?.(scene) || "Interactive scene.") + " Open the slate menu to change it.");
     feedback(); previousTime = 0; renderSoon();
+    if (!alreadySaved) accounts?.putDraft?.(item).catch(() => {});
+  }
+  function releaseScene(p) {
+    const change = engineFor(scene).release(scene,p);
+    if(change && record && studioEngine.isScene(scene.recipe)) {
+      const recipe=studioEngine.applyCommands(scene.recipe,[{type:"move",...change}]);
+      rememberState();
+      showRecipe(recipe,{...record,recipe},false);
+    } else renderSoon();
   }
   function showSaved(item) {
-    generation++; busy = false;
+    generation++; busy = false; rememberState();
     showRecipe(item.recipe, item, true);
   }
   async function saveCurrent() {
@@ -214,15 +254,16 @@
     try {
       const result = await accounts.save(item);
       if (record !== item) return;
-      saved = true;
+      record = result.record || item; saved = true; saving = false; setSaveIcon();
       feedback(result.location === "cloud" ? "Saved to your account." :
+        result.location === "conflict" ? "Both versions kept. Your edit has its own copy." :
         result.location === "pending" ? "Saved on this device. Account sync is pending." : "Saved on this device.", null, 3000);
     } catch (error) { if (record === item) feedback(errorText(error)); }
     finally { if (record === item) { saving = false; setSaveIcon(); } }
   }
 
   function queueSketch() {
-    if (strokes.length && !scene && !studio.openNow && popover.hidden)
+    if (strokes.length && (!scene || sketchMode) && !studio.openNow && popover.hidden)
       sketchTimer = setTimeout(() => make(), 1450);
   }
   function endTouch() {
@@ -241,11 +282,11 @@
     if (dismissing) { input.blur(); tools(null); }
     feedback();
     canvas.focus({preventScroll: true});
-    touch = {id: e.pointerId, origin: at, moved: false, held: false, playing: Boolean(scene && onWorld(wp)), dismissing};
+    touch = {id: e.pointerId, origin: at, moved: false, held: false, playing: Boolean(scene && !sketchMode && onWorld(wp)), dismissing};
     canvas.setPointerCapture(e.pointerId);
     if (touch.playing) {
       transition = null;
-      World.press(scene, wp);
+      pressScene(wp);
     } else {
       holdTimer = setTimeout(() => {
         if (touch?.id !== e.pointerId || touch.moved) return;
@@ -255,14 +296,17 @@
   });
   canvas.addEventListener("pointermove", e => {
     if (touch?.id !== e.pointerId || touch.held) return;
-    if (touch.playing) { World.move(scene, worldPoint(point(e))); return; }
-    if (scene) return;
+    if (touch.playing) { engineFor(scene).move(scene, worldPoint(point(e))); renderSoon(); return; }
+    if (scene && !sketchMode) return;
     const at = point(e);
     if (!touch.moved) {
       if (Math.hypot(at.x - touch.origin.x, at.y - touch.origin.y) < 4) return;
       touch.moved = true; lastTap = null; clearTimeout(holdTimer);
+      if (strokes.length >= 80) return;
+      discardedStrokes.length = 0;
       drawing = [normalized(touch.origin)]; strokes.push(drawing); tools(null);
     }
+    if (!drawing) return;
     const samples = e.getCoalescedEvents?.();
     for (const sample of samples?.length ? samples : [e]) {
       if (drawing.length < 6000) drawing.push(normalized(point(sample)));
@@ -272,7 +316,7 @@
   canvas.addEventListener("pointerup", e => {
     if (touch?.id !== e.pointerId) return;
     const at = point(e), old = touch;
-    if (old.playing) { World.release(scene, worldPoint(at)); endTouch(); return; }
+    if (old.playing) { endTouch(); releaseScene(worldPoint(at)); return; }
     endTouch();
     if (old.held) return;
     if (!old.moved && !old.dismissing) {
@@ -312,10 +356,12 @@
   async function make() {
     clearTimeout(sketchTimer);
     if (busy || voiceSession || drawing) return;
-    const idea = input.value.trim(), prior = scene?.recipe || null;
+    let idea = input.value.trim();
+    const prior = scene?.recipe || null;
     if (!idea && !strokes.length) { openType(anchor || center()); return; }
     const points = strokes.map(line => line.map(([x, y]) => [x * size.width, y * size.height]));
-    const sketch = points.length ? Forge.sketchLabel(points) : "";
+    let evidence, sketch = "";
+    const mode = sketchMode === "handwriting" ? "handwriting" : "draw";
     const options = {level: studio.level, seed: Forge.newSeed()};
     const id = ++generation;
     // Once submitted, the input remains available if generation needs a retry.
@@ -324,28 +370,66 @@
     feedback("Making your creation…", {label: "Cancel", run: () => {
       generation++; busy = false; stopPlan(); feedback(); $("sceneTools").hidden = !scene; renderSoon();
     }});
-    let plan = null, failed = false;
+    let plan = null, composition = null, failed = false;
+    planController = new AbortController();
+    const signal = planController.signal;
+    const legacyPrior = studioEngine.isScene(prior) ? null : prior;
     try {
+      if (points.length) {
+        evidence = await studioEngine.interpret(points,mode,signal);
+        if (prior && mode === "draw") for (const object of evidence.objects) {
+          const p = worldPoint({x:object.screen[0],y:object.screen[1]});
+          object.placement = [Math.max(20,Math.min(300,p.x)),Math.max(25,Math.min(168,p.y))];
+        }
+        sketch = studioEngine.sketchLabel(evidence) || Forge.sketchLabel(points);
+        if (evidence.handwriting && !idea) {
+          idea = evidence.handwriting.slice(0,input.maxLength);
+          if (mode === "handwriting") {
+            if (generation !== id) return;
+            planController = null; busy = false;
+            input.value = idea; sketchMode = null; strokes = []; $("sceneTools").hidden = !scene;
+            openType(anchor || center());
+            feedback("Check your handwriting, then press Make.", null, 4500);
+            renderSoon();
+            return;
+          }
+          sketch = "";
+        }
+      }
+      if (generation !== id) return;
       const available = device ? device.hasModel() : (await models?.status())?.planner;
       if (generation !== id) return;
-      if (available) {
-        const prompt = Forge.modelPrompt(idea, sketch, prior, options), grammar = Forge.gbnf(idea, sketch, prior, options);
-        planController = new AbortController();
-        const value = device ? await callDevice(id, prompt, grammar) : await models.plan(prompt, grammar, planController.signal);
+      if (available && (!studioEngine.isScene(prior) || /^(?:new|replace|create another|make another)/i.test(idea))) {
+        const prompt = Forge.modelPrompt(idea, sketch, legacyPrior, options), grammar = Forge.gbnf(idea, sketch, legacyPrior, options);
+        const value = device ? await callDevice(id, prompt, grammar) : await models.plan(prompt, grammar, signal);
         const result = typeof value === "string" ? JSON.parse(value) : value;
         if (Forge.validPlan(result)) plan = result;
         else failed = true;
+        if (!device && plan && models.profile?.() === "extended" && idea.length > 30) {
+          const request = studioEngine.compositionRequest(idea,plan.actor,plan.setting);
+          const extra = await models.plan(request.prompt,request.grammar,signal);
+          composition = studioEngine.modelComposition(JSON.parse(extra));
+        }
       }
     } catch { failed = true; }
     if (generation !== id) return;
     planController = null;
     try {
-      const recipe = Forge.recipe(idea, sketch, prior, {...options, plan});
-      const key = globalThis.crypto.randomUUID ? crypto.randomUUID() : "scene-" + Date.now().toString(36) + "-" + options.seed.toString(36);
+      const legacy = Forge.recipe(idea, sketch, legacyPrior, {...options, plan});
+      const recipe = studioEngine.compose({idea,sketch:evidence,prior,level:options.level,seed:options.seed,legacy,
+        planner:plan ? (models?.profile?.() === "extended" ? "qwen2.5-1.5b" : "qwen2.5-local") : "built-in-3",
+        concept:composition, sound:studio.sound});
+      const sameScene = prior?.version === 3 && recipe.seed === prior.seed;
+      const key = sameScene && record ? record.id : (globalThis.crypto.randomUUID ? crypto.randomUUID() : "scene-" + Date.now().toString(36) + "-" + options.seed.toString(36));
+      if (sameScene && JSON.stringify(recipe) === JSON.stringify(prior)) {
+        busy = false; $("sceneTools").hidden = false;
+        feedback("Describe an object or change to add to this scene.", null, 5000); renderSoon(); return;
+      }
       lastPlanner = plan ? "local Qwen" : "the built-in planner";
       busy = false;
-      showRecipe(recipe, {id: key, title: recipe.name || recipe.subject, recipe}, false);
-      if (!prior) Forge.remember?.(idea, sketch, recipe);
+      rememberState();
+      showRecipe(recipe, {id:key,title:sameScene && record ? record.title : recipe.name,recipe,...(sameScene && record?.revision !== undefined ? {revision:record.revision,localRevision:record.localRevision} : {})}, false);
+      if (!sameScene) studioEngine.remember(recipe);
       if (failed) feedback("The local model was unavailable. The built-in planner made this creation.", null, 5000);
     } catch (error) {
       busy = false; $("sceneTools").hidden = !scene;
@@ -399,7 +483,7 @@
         await models.listen((text, error) => finishVoice(session, text, error));
       }
       if (voiceSession !== session) {
-        if (session.cancelled && !device) await models?.stopVoice();
+        if (session.cancelled && !device) await models?.cancelVoice();
         return;
       }
       session.active = true;
@@ -418,15 +502,30 @@
     const session = voiceSession;
     if (!session) return;
     voiceSession = null; session.cancelled = true;
-    if (session.active && !session.stopping) {
+    if (session.active || !device) {
       try {
-        const stopped = device ? device.stopVoice() : models?.stopVoice();
+        const stopped = device ? (device.cancelVoice ? device.cancelVoice() : device.stopVoice()) : models?.cancelVoice();
         Promise.resolve(stopped).catch(() => {});
       } catch {}
     }
+    if (device?.cancelVoice && nativeVoice === session) nativeVoice = null;
     tools(null); feedback();
   }
 
+  function pressScene(p) {
+    const before = scene?.event;
+    engineFor(scene).press(scene,p);
+    renderSoon();
+    if (before !== scene?.event && studio.sound && scene.recipe.sound === "soft") try {
+      const audio = soundContext ??= new AudioContext();
+      const at = audio.currentTime, oscillator = audio.createOscillator(), gain = audio.createGain();
+      oscillator.frequency.value = 380;
+      gain.gain.setValueAtTime(.0001,at); gain.gain.exponentialRampToValueAtTime(.026,at+.035);
+      gain.gain.exponentialRampToValueAtTime(.0001,at+.19);
+      oscillator.connect(gain).connect(audio.destination); oscillator.start(at); oscillator.stop(at+.2);
+      audio.resume().catch(() => {});
+    } catch {}
+  }
   function keyboardPoint() {
     const x = scene?.x ?? World.W / 2, y = scene?.y ?? World.H / 2;
     return {x, y};
@@ -436,12 +535,12 @@
     if (busy || voiceSession || studio.openNow || e.ctrlKey || e.metaKey || e.altKey) return;
     if (scene && (e.key === " " || e.key.startsWith("Arrow"))) {
       e.preventDefault();
-      if (activeKey && activeKey !== e.key) { World.release(scene, keyboardPoint()); activeKey = null; }
+      if (activeKey && activeKey !== e.key) { releaseScene(keyboardPoint()); activeKey = null; }
       const p = keyboardPoint();
-      if (!activeKey) { World.press(scene, p); activeKey = e.key; }
+      if (!activeKey) { pressScene(p); activeKey = e.key; }
       if (e.key !== " ") {
         const diff = {ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12]}[e.key];
-        if (diff) World.move(scene, {x: p.x + diff[0], y: p.y + diff[1]});
+        if (diff) engineFor(scene).move(scene, {x: p.x + diff[0], y: p.y + diff[1]});
       }
       return;
     }
@@ -452,6 +551,9 @@
   }
   document.addEventListener("keydown", e => {
     delete canvas.dataset.pointing;
+    if ((e.ctrlKey||e.metaKey) && !studio.openNow && (e.target === canvas || e.target === document.body) && ["z","y"].includes(e.key.toLowerCase())) {
+      e.preventDefault(); undo(e.shiftKey || e.key.toLowerCase() === "y"); return;
+    }
     if (e.key === "Escape" && !studio.openNow) {
       if (voiceSession) cancelVoice();
       else { input.blur(); tools(null); feedback(); }
@@ -461,9 +563,9 @@
   });
   document.addEventListener("keyup", e => {
     if (activeKey !== e.key || !scene) return;
-    World.release(scene, keyboardPoint()); activeKey = null;
+    releaseScene(keyboardPoint()); activeKey = null;
   });
-  window.addEventListener("blur", () => { if (scene) World.cancel(scene); activeKey = null; });
+  window.addEventListener("blur", () => { if (scene) engineFor(scene).cancel(scene); activeKey = null; });
   document.addEventListener("visibilitychange", () => { previousTime = 0; if (!document.hidden) renderSoon(); });
   bindTool("mic", beginVoice); bindTool("stopVoice", stopVoice); bindTool("cancelVoice", cancelVoice);
   bindTool("keyboard", () => openType(anchor || center()));

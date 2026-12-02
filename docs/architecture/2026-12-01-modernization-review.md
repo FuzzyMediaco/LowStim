@@ -1,0 +1,13 @@
+# LowStim architecture modernization — 2026-12-01
+README.md documents browser canvas/JS, local sketch classifier, Qwen2.5 0.5B (~491 MB), Whisper tiny (~32 MB), WASM, deterministic scene runtime, Go launchers, Python build/training, Electron/native Android and Cloudflare D1. Models/packaging not independently tested. Prior suitability 81/100 qualitative.
+## Direction
+Keep offline-first monochrome minimal slate; independent consumer product. One canonical TypeScript scene schema/runtime shared by browser/PWA/native wrappers; local models optional and deterministic fallback always available. No unsolicited visual noise.
+## Work packages
+- Inspect existing scene validation, seeded replay and catalog; strict typed plans, allowlisted mechanics, bounded resource use, versioned saves/model manifests and compatibility. Never execute arbitrary model-generated code.
+- Background inference workers, cancel/debounce, memory budgeting and unload, optional supported GPU/native acceleration after device profiling, model hash checks and existing resumable download path verification. Preserve no-network mode, guest saves and privacy.
+- Improve sketch classifier using consented datasets, measured category accuracy/confusion, uncertainty fallback, novel scene quality benchmarks, replay determinism and model evaluation. Expand procedural interactions with testable primitives.
+- Rationalize PWA/Go/Electron/Android packaging, one shared engine and device abstraction. Signed installers/APK, update integrity, local model paths, cross-platform CI, model licensing and reproducible build. Do not drop working editions until replacement proven.
+- Test on real supported phones/desktops: install/update, offline first launch, model download interruptions, low-memory behavior, latency, accessibility, local save migration and conflict-safe optional cloud sync.
+
+## Delivery and agent instructions
+Advisory planning only, owner requested documentation branches, not implementation. Do not merge, deploy, modify live data, credentials, billing, publishing, approved UI or existing production workflows. Start from current main and AGENTS.md/release instructions; compare this review to the actual current code, deployed version and existing functionality; identify exact files, measurements, dependencies, tests and rollback steps. No unverified claim that a feature is missing; avoid duplicate systems. Preserve backwards compatibility and license notices. Use synthetic fixtures, strict contracts, reproducible builds, documented handoffs and evidence-based decisions. Priorities and performance goals are proposed, not measured. Complete and test replacements before production cutover. Keep secrets out of Git. Do not treat this note as authority for implementation.

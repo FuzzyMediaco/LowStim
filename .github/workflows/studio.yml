@@ -1,0 +1,24 @@
+name: Studio verification
+on:
+  push:
+    branches: [main, 'lowstim/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node tests/catalog.test.cjs --full
+      - run: python3 tools/build-offline.py && git diff --exit-code -- dist cloud/scene-validation.mjs offline/project.schema.json
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/studio-browser.cjs
+      - run: node tests/render-browser.cjs

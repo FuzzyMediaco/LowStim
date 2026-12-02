@@ -1,4 +1,5 @@
 // Run with Node 24. The database must already exist in the target account.
+import {build} from "esbuild";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -94,7 +95,7 @@ export function workerMetadata(database, completion) {
           "  Cross-Origin-Embedder-Policy: require-corp",
           "  X-Content-Type-Options: nosniff",
         ].join("\n"),
-        run_worker_first: ["/api/*", "/model-packs/*", "/download/LowStim-complete.zip", "/download/LowStim-Android-ARM64.zip"],
+        run_worker_first: ["/api/*", "/model-packs/*", "/download/LowStim-complete.zip", "/download/LowStim-Android-ARM64.zip", "/download/releases/*"],
       },
     },
   };
@@ -107,7 +108,7 @@ export async function validateDownloads(manifest) {
   for (const model of Object.values(models.weights)) {
     required.push("/model-packs/" + new URL(model.url, "https://lowstim.invalid").pathname.split("/").at(-1));
   }
-  for (const key of required) {
+  for (const key of new Set([...required,...Object.keys(index)])) {
     const file = index[key];
     if (!file?.parts?.length) throw new Error("Build the download bundle before deployment. Missing " + key);
     let size = 0;
@@ -121,6 +122,17 @@ export async function validateDownloads(manifest) {
   }
 }
 
+export async function schemaMigrations() {
+  const source = await readFile(new URL("schema.sql", import.meta.url),"utf8");
+  return source.replace(/^--.*$/gm,"").match(/CREATE TRIGGER[\s\S]*?\nEND;|CREATE (?:UNIQUE )?(?:TABLE|INDEX)[\s\S]*?;/g);
+}
+
+export async function workerCode() {
+  const result = await build({entryPoints:[fileURLToPath(new URL("worker.mjs", import.meta.url))],
+    bundle:true, write:false, platform:"neutral", format:"esm", target:"es2022"});
+  return result.outputFiles[0].contents;
+}
+
 async function deploy() {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, LOWSTIM_D1_ID: database } = process.env;
   if (!token || !account || !database) {
@@ -131,9 +143,9 @@ async function deploy() {
   if (binding.name !== "lowstim-accounts") throw new Error("Expected the lowstim-accounts database.");
   const { manifest, files } = await collectAssets();
   await validateDownloads(manifest);
-  const code = await readFile(new URL("worker.mjs", import.meta.url));
-  const sql = await readFile(new URL("schema.sql", import.meta.url), "utf8");
-  await api(account, token, "/d1/database/" + database + "/query", "POST", { sql });
+  const code = await workerCode();
+  const statements=await schemaMigrations();
+  await api(account, token, "/d1/database/" + database + "/query", "POST", {batch:statements.map(sql=>({sql}))});
   const session = await api(account, token, root + "/assets-upload-session", "POST", { manifest });
   const completion = await uploadAssets(account, session, files);
   const form = new FormData();

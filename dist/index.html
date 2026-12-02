@@ -7,6 +7,7 @@
 <meta name="description" content="A quiet pixel slate. Draw, type, or speak to make something you can play with.">
 <title>LowStim</title>
 <link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="slate.css">
 </head>
 <body>
@@ -64,10 +65,21 @@
         </div>
       </fieldset>
       <p id="levelInfo" class="muted" aria-live="polite"></p>
-      <div class="actions"><button id="new">Blank slate</button><button id="refine" hidden>Change this scene</button></div>
+      <div class="actions"><button id="new">Blank slate</button><button id="refine" hidden>Change this scene</button><button id="drawMore" hidden>Draw onto scene</button><button id="writeInk">Read handwriting</button></div>
+      <div class="actions"><button id="undo" hidden>Undo</button><button id="redo" hidden>Redo</button><button id="resumeDraft" hidden>Resume draft</button></div>
+      <label class="choice"><input type="checkbox" id="soundEnabled"> Allow soft sound when requested</label>
+      <p><a href="./gallery.html" id="galleryLink">Open playable examples</a></p>
     </section>
     <section id="panel-library" hidden>
-      <h2>Saved creations</h2><p class="muted" id="savePlace"></p><div class="saved-list" id="saved"></div>
+      <h2>Saved creations</h2><p class="muted" id="savePlace"></p>
+      <div class="actions"><button id="importCreation">Import a creation</button></div><input id="projectFile" type="file" accept=".lowstim,.json" hidden>
+      <div class="saved-list" id="saved"></div><div id="drafts" class="saved-list"></div>
+      <section id="projectOptions" hidden aria-label="Creation options">
+        <h3 id="projectTitle"></h3>
+        <div class="actions"><button id="duplicateProject">Duplicate</button><button id="exportProject">Export</button><button id="projectHistory">History</button><button id="deleteProject">Delete</button></div>
+        <div id="versions" class="saved-list"></div>
+      </section>
+      <p class="note" id="libraryNotice" aria-live="polite"></p>
     </section>
     <section id="panel-offline" hidden>
       <h2>Offline studio</h2>
@@ -76,11 +88,20 @@
         <p class="note" id="offlineInfo" aria-live="polite"></p>
       </div>
       <div class="model-row"><h3>Language model</h3><p id="modelInfo" class="muted" aria-live="polite"></p>
-        <div class="actions"><button id="model" hidden>Import Qwen GGUF</button><button id="getPlanner" hidden>Download Qwen</button><button id="importPlanner" hidden>Import model file</button></div>
+        <div class="actions"><button id="model" hidden>Import Qwen GGUF</button><button id="getPlanner" hidden>Download Qwen</button><button id="importPlanner" hidden>Import model file</button><button id="pausePlanner" hidden>Pause</button><button id="removePlanner" hidden>Remove</button></div>
+        <label class="choice" id="profileRow" hidden>Planner
+          <select id="modelProfile"><option value="built-in">Built-in</option><option value="planner">Compact Qwen</option><option value="extended">Extended Qwen</option></select>
+        </label>
+        <button id="unloadModels" hidden>Free model memory</button>
       </div>
       <div class="model-row"><h3>Speech model</h3><p id="speechInfo" class="muted" aria-live="polite"></p>
-        <div class="actions"><button id="getSpeech" hidden>Download Whisper</button><button id="importSpeech" hidden>Import speech file</button></div>
+        <div class="actions"><button id="getSpeech" hidden>Download Whisper</button><button id="importSpeech" hidden>Import speech file</button><button id="pauseSpeech" hidden>Pause</button><button id="removeSpeech" hidden>Remove</button></div>
       </div>
+      <details id="extendedModel" hidden><summary>Optional desktop model</summary>
+        <p id="extendedInfo" class="muted" aria-live="polite"></p>
+        <div class="actions"><button id="getExtended">Download extended Qwen</button><button id="importExtended">Import GGUF</button><button id="pauseExtended" hidden>Pause</button><button id="removeExtended" hidden>Remove</button></div>
+      </details>
+      <p class="note" id="modelAction" aria-live="polite"></p>
       <input type="file" id="modelFile" hidden>
       <p class="note" id="plannerInfo"></p>
     </section>
@@ -91,6 +112,7 @@
         <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
         <div class="actions"><button class="primary" type="submit">Sign in</button><button type="submit" value="register">Create account</button></div>
       </form>
+      <label id="syncRow" class="choice" hidden><input type="checkbox" id="syncEnabled"> Sync creations saved to this account</label>
       <button id="logout" hidden>Sign out</button><p class="note" id="accountNotice" role="status"></p>
     </section>
   </div>
@@ -99,6 +121,10 @@
 <script src="catalog.js" defer></script>
 <script src="scene.js" defer></script>
 <script src="world.js" defer></script>
+<script src="vision-weights.js" defer></script>
+<script src="glyph-weights.js" defer></script>
+<script src="studio-engine.js" defer></script>
+<script src="model-transfer.js" defer></script>
 <script src="local-models.js" defer></script>
 <script src="offline.js" defer></script>
 <script src="account.js" defer></script>

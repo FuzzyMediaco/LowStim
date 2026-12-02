@@ -113,7 +113,7 @@ app.whenReady().then(async ()=>{
     if(url.host!=="app"||!mime||!/^(?:fonts\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(name))return new Response(null,{status:404});
     try{return new Response(await fs.readFile(path.join(assets,name)),{headers:{
       "Content-Type":mime,
-      "Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "Content-Security-Policy":"default-src 'none'; script-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'",
       "X-Content-Type-Options":"nosniff",
     }});}catch{return new Response(null,{status:404});}
   });
@@ -139,7 +139,16 @@ app.whenReady().then(async ()=>{
     if(smoke){
       loading.then(async ()=>{
         const result=await win.webContents.executeJavaScript(
-          "!!document.querySelector('#surface') && document.querySelector('#bar').hidden && Boolean(globalThis.LowStimDesktop && globalThis.SlateDevice && navigator.mediaDevices?.getUserMedia)");
+          "!!document.querySelector('#surface') && document.querySelector('#bar').hidden && Boolean(globalThis.LowStimDesktop && globalThis.SlateDevice && navigator.mediaDevices?.getUserMedia && globalThis.LowStimStudio?.compose)");
+        const engine=await win.webContents.executeJavaScript(`(async()=>{
+          const studio=globalThis.LowStimStudio, legacy=Forge.recipe("hold the rocket to launch");
+          const recipe=studio.compose({idea:"hold the rocket to launch",legacy,level:"medium",seed:7,planner:"built-in-3"});
+          const state=studio.start(recipe); studio.press(state,{x:state.x,y:state.y});
+          for(let i=0;i<120;i++)studio.step(state,1/60);
+          await globalThis.LowStimAccount.putDraft({id:"desktop-smoke",title:recipe.name,recipe});
+          return studio.isScene(recipe) && state.altitude>35 && (await globalThis.LowStimAccount.getDraft())?.recipe.version===3;
+        })()`);
+        if(!engine)throw Error("Shared scene and storage smoke check failed");
         const suffix=process.platform==="win32"?".exe":"";
         const required=["lowstim-planner"+suffix,"whisper-cli"+suffix,"tiny.en.bin"];
         if(!result||!required.every(name=>existsSync(path.join(packagedAssets,name))))throw Error("Desktop launch check failed");

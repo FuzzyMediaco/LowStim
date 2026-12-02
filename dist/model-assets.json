@@ -55,5 +55,13 @@
     "bytes": 723648,
     "sha256": "0023310d04f7324992d2fe73548fcc534f309f5d182a2947d8bfd1c2ac086848",
     "base": "Qwen2.5-0.5B-Instruct"
+  },
+  "alternates": {
+    "extended": {
+      "name": "Qwen2.5 1.5B Instruct Q4_K_M",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "bytes": 1117320736,
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    }
   }
 }

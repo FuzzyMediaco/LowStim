@@ -1,4 +1,4 @@
-// Usage: node tests/browser-models.cjs <qwen.gguf> <whisper.bin> <jfk.wav>
+// Usage: node tests/browser-models.cjs <qwen.gguf> <whisper.bin> <jfk.wav> [extended.gguf]
 // Requires Playwright and Chromium. Set CHROMIUM_PATH when using system Chromium.
 "use strict";
 const assert = require("node:assert/strict");
@@ -9,12 +9,13 @@ const os = require("node:os");
 const path = require("node:path");
 const {chromium} = require("playwright");
 const root = path.resolve(__dirname, "../dist");
-const [planner, speech, wav] = process.argv.slice(2).map(name => path.resolve(name));
+const [planner, speech, wav, extended] = process.argv.slice(2).map(name => path.resolve(name));
 if (!planner || !speech || !wav) throw new Error("Pass the official Qwen GGUF, Whisper BIN and JFK sample WAV.");
 const packs = new Map([
   ["/model-packs/ggml-tiny.en-q5_1.bin", speech],
   ["/model-packs/qwen2.5-0.5b-instruct-q4_k_m.gguf", planner]
 ]);
+if(extended)packs.set("/model-packs/qwen2.5-1.5b-instruct-q4_k_m.gguf",extended);
 const types = {".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",
   ".wasm":"application/wasm",".ttf":"font/ttf",".webmanifest":"application/manifest+json",".png":"image/png"};
 let cut = false;
@@ -42,7 +43,7 @@ async function test() {
       await navigator.serviceWorker.ready;
 
     });
-    for (const kind of ["speech","planner"]) {
+    for (const kind of ["speech","planner",...(extended?["extended"]:[])]) {
       await page.evaluate(kind => LowStimModels.install(kind), kind);
       console.log("Installed", kind);
     }
@@ -51,7 +52,7 @@ async function test() {
     await context.setOffline(true);
     await page.reload();
     const state = await page.evaluate(() => LowStimModels.status());
-    assert.deepEqual(state, {supported: true, planner: true, speech: true});
+    assert.ok(state.supported && state.compact && state.planner && state.speech && state.extended===Boolean(extended));
     const audio = (await fsp.readFile(wav)).toString("base64");
     const text = await page.evaluate(async data => {
       const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
@@ -66,11 +67,27 @@ async function test() {
       const grammar = Forge.gbnf();
       const value = JSON.parse(await LowStimModels.plan(Forge.modelPrompt(text, "", null, options), grammar));
       if (!Forge.validPlan(value)) throw new Error("Model output failed scene tool validation.");
-      const recipe = Forge.recipe(text, "", null, {...options, plan: value});
-      if (!Forge.valid(recipe)) throw new Error("The generated scene cannot replay.");
-      return {value, name: recipe.name};
+      const legacy=Forge.recipe(text,"",null,{...options,plan:value});
+      const recipe=LowStimStudio.compose({idea:text,...options,legacy,planner:"qwen2.5-local"});
+      const world=LowStimStudio.start(recipe);LowStimStudio.press(world,{x:world.x,y:world.y});
+      for(let i=0;i<120;i++)LowStimStudio.step(world,1/60);
+      if (!LowStimStudio.isScene(recipe)||world.altitude<30) throw new Error("The generated scene cannot replay.");
+      return {value, name: recipe.name, altitude:Math.round(world.altitude)};
     });
     console.log("Offline Qwen:", JSON.stringify(scene));
+    if(extended) {
+      await page.evaluate(()=>LowStimModels.select("extended"));
+      const composition=await page.evaluate(async()=>{
+        const studio=LowStimStudio;
+        const req=studio.compositionRequest("A small boat steering around rocks, with a lighthouse to its right","boat","ocean");
+        const value=studio.modelComposition(JSON.parse(await LowStimModels.plan(req.prompt,req.grammar)));
+        return value;
+      });
+      assert(composition?.objects?.length);
+      console.log("Offline extended Qwen composition:",JSON.stringify(composition));
+      await page.evaluate(()=>LowStimModels.remove("extended"));
+      assert.equal((await page.evaluate(()=>LowStimModels.status())).extended,false);
+    }
   } finally { await context.close(); await fsp.rm(profile,{recursive:true,force:true}); }
 }
 test().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());
