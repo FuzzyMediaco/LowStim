@@ -2,9 +2,17 @@
 
 December 2, 2026
 
+## Production release
+
+The owner directed immediate publication after the candidate checks. LowStim 0.4.1 went live at 16:54 UTC with 100% of Cloudflare Worker traffic. The merged application commit is `180a4f71bd9e639bde1c537c301fa603e2c065f7`, deployment `f9b46678-7083-4617-96cd-7a994adf1b52`, and Worker version `1f729925-fc69-4380-ad85-b64b8e92e638`. All three current download aliases point to 0.4.1. The historical release URLs remain pinned. [Live app](https://lowstim.fuzzymedia.workers.dev/) · [0.4.1 downloads](https://github.com/FuzzyMediaco/LowStim/releases/tag/v0.4.1)
+
+For rollback, use the previous 0.4.0 Worker version `092a5129-d6e4-4072-b9d8-fb39db547608`. The database schema is unchanged from 0.4.0. The native Android package is test-signed. The physical Android and iOS checks remain open, and both hosted Apple silicon jobs were canceled before any build steps. [Release and rollback](../docs/release.md)
+
+Production Chromium verified the drawing and typing flow against 0.4.1 with networking blocked after the shell was cached. The generated course kept both drawn shorelines and saved locally. Both gallery URLs opened the published example offline. Two disposable signed-in sessions verified cloud saves and preservation of a conflicting offline edit. The temporary account and its records were removed after the test. All three live download aliases matched the package hashes below. The versioned download links served the expected sizes and byte ranges.
+
 ## State
 
-The owner requested a release-quality creative slate with drawing interpretation first, preservation of original geometry and optional local models. The owner authorized merging verified work and deploying through the existing Cloudflare account after release gates pass. The target includes real device installation, update and offline tests, with Pixel 9 Pro first. The live product at this checkpoint is 0.4.0. Candidate 0.4.1 is on the dedicated implementation branch for device testing. This record is on main.
+The owner requested a release-quality creative slate with drawing interpretation first, preservation of original geometry and optional local models. The original verification target includes real device installation, update and offline tests, with Pixel 9 Pro first. At the candidate checkpoint, 0.4.0 was live and 0.4.1 was on the implementation branch for device testing.
 
 | Item | Reference |
 | --- | --- |
@@ -34,7 +42,7 @@ The owner requested a release-quality creative slate with drawing interpretation
 
 ## Verified candidate archives
 
-All three ZIPs were produced from the exact application candidate. The build machine verified the archived runtime files and reconstructed and hashed download streams, including preserved 0.4.0 and 0.3.1 paths. Locally bound Worker tests returned exact HEAD sizes and ETags plus aligned byte ranges, including across archive segments. These are device-test artifacts. Public download links on the production Worker still resolve to the 0.4.0 release.
+All three ZIPs were produced from the exact application candidate. The build machine verified the archived runtime files and reconstructed and hashed download streams, including preserved 0.4.0 and 0.3.1 paths. Locally bound Worker tests returned exact HEAD sizes and ETags plus aligned byte ranges, including across archive segments. The published ZIPs are byte-identical to these files.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -49,7 +57,7 @@ The package files are in `/workspace/shared/downloads/lowstim-0.4.1-candidate/` 
 
 1. With owner authorization, let Play Protect scan and install the public 0.4.0 APK on the connected Android phone. Use the 0.4.1 test ZIP for a matching-signer in-place update. Draw, play, record a spoken prompt, save and reopen. Verify launch and the library in airplane mode with the owner's device available. Preserve the existing app data.
 2. On an iPhone or iPad, use the candidate in Safari and add it to the Home Screen. Prepare offline assets. Close it, disconnect the network, reopen it, draw and save, then relaunch and reopen the creation. Check both gallery routes. Record actual model, OS and outcome. An authenticated Cloud preview on port 3000 was prepared for candidate checks in this workspace.
-3. If those gates clear, recheck origin/main, current production and the exact candidate bytes before release. Stage matching release ZIPs and preserve both previous release indexes. Record the active Worker version and D1 recovery bookmark. Deploy once through the existing Cloudflare account, verify the live build, real browser flows, disposable synced records, service-worker update and range and SHA-256 delivery for old and new artifacts. If verification fails, restore the previous Worker version and retest the corrected build. [Release and rollback](../docs/release.md)
+3. Record device outcomes against the published 0.4.1 hashes. For subsequent builds, preserve the previous release indexes and verify the live build, browser flows, disposable synced records, service-worker update and archive integrity. [Release and rollback](../docs/release.md)
 4. Expand interpreter quality with independently consented writers and sketchers. Broader handwriting, dense multi-object diagrams and hard ambiguities still need diverse examples and measurement. Keep the original frozen gates and add any failures as new regression cases.
 
-Check out `lowstim/sketch-intent-2026-12-02` or the exact candidate commit before rebuilding. Main carries this handoff. Edit `src/input/` and `src/engine/` as the canonical source. Run `npm run check`, both `tools/sketch-eval.cjs` gates, `tools/quickdraw-eval.cjs --gate`, the browser/model checks, and `tools/build-offline.py`. Commit regenerated browser assets and retain the model data notices. [Architecture](../docs/architecture/studio.md)
+For the exact published application, check out the production commit above. Edit `src/input/` and `src/engine/` as the canonical source. Run `npm run check`, both `tools/sketch-eval.cjs` gates, `tools/quickdraw-eval.cjs --gate`, the browser/model checks, and `tools/build-offline.py`. Commit regenerated browser assets and retain the model data notices. [Architecture](../docs/architecture/studio.md)

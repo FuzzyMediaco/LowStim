@@ -19,6 +19,6 @@ Android requires JDK 17, SDK 35, build-tools 35.0.0, NDK r27c and CMake 3.22.1. 
 
 ## Roll back
 
-Use the Cloudflare deployment history to send all traffic to the previous compatible Worker version. The previous production version before 0.4.0 was `c9a21118-9791-4a1c-97fd-758b0b91d38a`. After rollback, verify `/`, `/api/status`, the download index and the prior shell. Installed web clients may need to close all LowStim tabs and reopen so the service worker can activate.
+Use the Cloudflare deployment history to send all traffic to the previous compatible Worker version. The 0.4.1 rollback target is the 0.4.0 Worker version `092a5129-d6e4-4072-b9d8-fb39db547608`. The previous production version before 0.4.0 was `c9a21118-9791-4a1c-97fd-758b0b91d38a`. After rollback, verify `/`, `/api/status`, the download index and the prior shell. Installed web clients may need to close all LowStim tabs and reopen so the service worker can activate.
 
 The D1 migration is additive. Roll back code first. Keep the newer project heads, revision records and saves available for the corrected release. A database restore requires a separate recovery decision because it can discard newer user changes. The v0.3.1 compatible project renderer stays available through the archived version. It can open older scenes. New version 3 creations remain in the library data and can be reopened with 0.4.0 or newer.
