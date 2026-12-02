@@ -130,22 +130,41 @@
 
   // src/input/sketch.ts
   function simplify(path, max) {
-    if (path.length < 3) return path;
-    const whole = length(path);
-    if (!whole) return [path[0], path.at(-1)];
-    const step = whole / (max - 1), result = [path[0]];
-    let next = step, sum = 0;
-    for (let i = 1; i < path.length && result.length < max - 1; i++) {
-      const a = path[i - 1], b = path[i], d = distance(a, b);
-      while (d > 0 && sum + d >= next && result.length < max - 1) {
-        const f = (next - sum) / d;
-        result.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-        next += step;
+    if (path.length <= max) return path;
+    const kept = [0, path.length - 1];
+    const leadingDeviation = (first, last) => {
+      const a = path[first], b = path[last], x = b[0] - a[0], y = b[1] - a[1], norm = x * x + y * y;
+      let mark = first, error = 0;
+      for (let i = first + 1; i < last; i++) {
+        const p = path[i], dx = p[0] - a[0], dy = p[1] - a[1];
+        const step = norm ? clamp((dx * x + dy * y) / norm, 0, 1) : 0;
+        const offset = (dx - x * step) ** 2 + (dy - y * step) ** 2;
+        if (offset > error) {
+          mark = i;
+          error = offset;
+        }
       }
-      sum += d;
+      return { first, last, mark, error };
+    };
+    const segments = [leadingDeviation(kept[0], kept[1])];
+    while (kept.length < max && segments.length) {
+      segments.sort((a, b) => a.error - b.error);
+      const { first, last, mark, error } = segments.pop();
+      if (error < 0.025) break;
+      kept.push(mark);
+      if (mark - first > 1) segments.push(leadingDeviation(first, mark));
+      if (last - mark > 1) segments.push(leadingDeviation(mark, last));
     }
-    result.push(path.at(-1));
-    return result;
+    return kept.sort((a, b) => a - b).map((i) => path[i]);
+  }
+  function outlinesCross(a, b) {
+    const first = bounds([a]), second = bounds([b]);
+    if (!closed(a, first) || !closed(b, second)) return false;
+    const firstArea = width(first) * height(first), secondArea = width(second) * height(second);
+    const cross = (Math.min(first.right, second.right) - Math.max(first.left, second.left)) * (Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top));
+    if (!intersects(first, second, 0) || Math.min(firstArea, secondArea) < Math.max(firstArea, secondArea) * 0.3) return false;
+    const fraction = cross / Math.min(firstArea, secondArea);
+    return fraction > 0.16 && fraction < 0.76;
   }
   function groups(paths, gap, horizontally = false) {
     const result = [];
@@ -155,7 +174,7 @@
         const region = result[i];
         const overlap = Math.min(region.box.right, candidate.box.right) - Math.max(region.box.left, candidate.box.left);
         const together = horizontally ? overlap >= -gap : intersects(candidate.box, region.box, gap) && (candidate.paths.some((line) => line.some((p) => contains(p, region.box, gap))) || region.paths.some((line) => line.some((p) => contains(p, candidate.box, gap))) || intersects(candidate.box, region.box, -gap));
-        if (!together) continue;
+        if (!together || !horizontally && candidate.paths.some((a) => region.paths.some((b) => outlinesCross(a, b)))) continue;
         candidate = { paths: [...region.paths, ...candidate.paths], box: bounds([...region.paths, ...candidate.paths]) };
         result.splice(i, 1);
         i = result.length;
@@ -164,34 +183,69 @@
     }
     return result;
   }
+  function arrowWings(from, to, a, b) {
+    const length2 = distance(from, to);
+    if (!length2) return false;
+    const direction = (p) => {
+      const [x, y] = [(p[0] - to[0]) / length2, (p[1] - to[1]) / length2];
+      return {
+        back: -(x * (to[0] - from[0]) + y * (to[1] - from[1])) / length2,
+        side: (x * (to[1] - from[1]) - y * (to[0] - from[0])) / length2
+      };
+    };
+    const u = direction(a), v = direction(b);
+    return u.back > 0.035 && v.back > 0.035 && u.back < 0.54 && v.back < 0.54 && Math.abs(u.side) > 0.023 && Math.abs(v.side) > 0.023 && u.side * v.side < 0 && distance(a, to) < length2 * 0.61 && distance(b, to) < length2 * 0.61;
+  }
+  function continuousArrow(path, minimum) {
+    for (const points of [path, [...path].reverse()]) {
+      const from = points[0], secondWing = points.at(-1);
+      for (let tip = 1; tip < points.length - 3; tip++) {
+        const to = points[tip], lengthToTip = distance(from, to);
+        if (lengthToTip < minimum || length(points.slice(0, tip + 1)) > lengthToTip * 1.22) continue;
+        for (let revisit = tip + 2; revisit < points.length - 1; revisit++) {
+          if (distance(points[revisit], to) > lengthToTip * 0.06) continue;
+          const firstWing = points.slice(tip + 1, revisit).reduce((best, p) => distance(p, to) > distance(best, to) ? p : best, to);
+          if (arrowWings(from, to, firstWing, secondWing)) return { from, to };
+        }
+      }
+    }
+    return void 0;
+  }
   function arrowPaths(paths, span) {
     const used = /* @__PURE__ */ new Set(), arrows = [];
+    for (const path of paths) {
+      if (arrows.length >= 4) break;
+      const inline = path.length >= 5 && continuousArrow(path, span * 0.095);
+      if (inline) {
+        arrows.push(inline);
+        used.add(path);
+      }
+    }
     for (const line of paths) {
       if (used.has(line) || line.length < 2 || arrows.length >= 4) continue;
       const a = line[0], b = line.at(-1), delta = distance(a, b);
-      if (delta < span * 0.12 || length(line) > delta * 1.13) continue;
+      if (delta < span * 0.095 || length(line) > delta * 1.23) continue;
       for (const [from, to] of [[a, b], [b, a]]) {
         const head = paths.find((path) => {
           if (path === line || used.has(path) || length(path) > delta * 0.9 || path.length < 3) return false;
-          const u = path[0], v = path.at(-1);
-          const back = (p) => ((to[0] - p[0]) * (to[0] - from[0]) + (to[1] - p[1]) * (to[1] - from[1])) / delta;
-          const cross = (p) => ((p[0] - to[0]) * (to[1] - from[1]) - (p[1] - to[1]) * (to[0] - from[0])) / delta;
-          return path.some((p) => distance(p, to) < span * 0.04) && back(u) > span * 0.015 && back(v) > span * 0.015 && cross(u) * cross(v) < 0;
+          return path.some((p) => distance(p, to) < Math.min(span * 0.035, delta * 0.14)) && arrowWings(from, to, path[0], path.at(-1));
         });
         const ticks = head ? [] : paths.filter((path) => {
           if (path === line || used.has(path) || path.length < 2 || length(path) > delta * 0.48) return false;
           const u = path[0], v = path.at(-1), near = Math.min(distance(u, to), distance(v, to));
-          return near < span * 0.035 && Math.max(distance(u, to), distance(v, to)) > span * 0.04;
+          return near < Math.min(span * 0.035, delta * 0.14) && Math.max(distance(u, to), distance(v, to)) > delta * 0.05;
         });
-        const wings = ticks.map((tick) => {
-          const a2 = tick[0], b2 = tick.at(-1), out = distance(a2, to) > distance(b2, to) ? a2 : b2;
-          return { side: (out[0] - to[0]) * (to[1] - from[1]) - (out[1] - to[1]) * (to[0] - from[0]), back: (to[0] - out[0]) * (to[0] - from[0]) + (to[1] - out[1]) * (to[1] - from[1]) };
-        });
-        if (!head && !(wings.some((w) => w.back > 0 && w.side < 0) && wings.some((w) => w.back > 0 && w.side > 0))) continue;
+        const outer = (tick) => distance(tick[0], to) > distance(tick.at(-1), to) ? tick[0] : tick.at(-1);
+        const first = ticks.find((a2) => ticks.some((b2) => a2 !== b2 && arrowWings(from, to, outer(a2), outer(b2))));
+        const second = first && ticks.find((b2) => first !== b2 && arrowWings(from, to, outer(first), outer(b2)));
+        if (!head && (!first || !second)) continue;
         arrows.push({ from, to });
         used.add(line);
         if (head) used.add(head);
-        for (const tick of ticks) used.add(tick);
+        if (first && second) {
+          used.add(first);
+          used.add(second);
+        }
         break;
       }
     }
@@ -199,11 +253,11 @@
   }
   function glyphText(paths, forced) {
     const glyphs = globalThis.LOWSTIM_GLYPHS;
-    if (!glyphs || paths.length < 2) return void 0;
+    if (!glyphs || !paths.length) return void 0;
     const box = bounds(paths), lineHeight = height(box);
     if (!forced && (width(box) < lineHeight * 1.4 || paths.length < 3)) return void 0;
     const glyphRegions = groups(paths, Math.max(0.75, lineHeight * 0.055), true).sort((a, b) => a.box.left - b.box.left);
-    if (glyphRegions.length < 2 || glyphRegions.length > 30) return void 0;
+    if (glyphRegions.length < (forced ? 1 : 2) || glyphRegions.length > 30) return void 0;
     if (!forced && glyphRegions.some((glyph) => height(glyph.box) < lineHeight * 0.46 || width(glyph.box) > lineHeight * 1.36)) return void 0;
     const results = glyphRegions.map((group) => classifyImage(glyphs, raster(group.paths, true)));
     if (results.some((group) => !group[0])) return void 0;
@@ -227,25 +281,114 @@
     });
     return choices.sort((a, b) => b.score - a.score)[0];
   }
+  function handwritingLines(paths) {
+    const rows = [];
+    for (const path of [...paths].sort((a, b) => bounds([a]).top - bounds([b]).top)) {
+      const box = bounds([path]);
+      const row = rows.find((region) => box.top <= region.box.bottom + 1.5 && box.bottom >= region.box.top - 1.5);
+      if (row) {
+        row.paths.push(path);
+        row.box = bounds(row.paths);
+      } else rows.push({ paths: [path], box });
+    }
+    const text = rows.slice(0, 8).map((row) => glyphText(row.paths, true)).filter(Boolean).join(" ");
+    return text || void 0;
+  }
+  function captions(ink, span) {
+    const marks = ink.map((path, index) => ({ path, index, box: bounds([path]) }));
+    const candidates = /* @__PURE__ */ new Map();
+    for (const mark of marks) {
+      const h = height(mark.box);
+      if (h < span * 0.04 || h > span * 0.3 || width(mark.box) > h * 1.4) continue;
+      const beside = marks.filter((other) => other.box.top >= mark.box.top - h * 0.3 && other.box.bottom <= mark.box.bottom + h * 0.28 && width(other.box) <= h * 1.4).sort((a, b) => a.box.left - b.box.left);
+      let row = [];
+      let right = -Infinity;
+      for (const other of beside) {
+        if (other.box.left - right > h * 0.68) {
+          if (row.includes(mark)) break;
+          row = [];
+          right = -Infinity;
+        }
+        row.push(other);
+        right = Math.max(right, other.box.right);
+      }
+      if (!row.includes(mark) || row.length < 3) continue;
+      const id = row.map((item) => item.index).sort((a, b) => a - b).join(",");
+      if (!candidates.has(id)) {
+        const paths = row.map((item) => item.path), box = bounds(paths);
+        if (width(box) > height(box) * 1.48) candidates.set(id, { paths, box });
+      }
+      if (candidates.size >= 16) break;
+    }
+    const used = /* @__PURE__ */ new Set(), result = [];
+    for (const region of [...candidates.values()].sort((a, b) => b.paths.length - a.paths.length)) {
+      if (region.paths.some((path) => used.has(path))) continue;
+      const text = glyphText(region.paths, false);
+      if (!text || text.length < 3) continue;
+      result.push({ region, text });
+      for (const path of region.paths) used.add(path);
+      if (result.length >= 4) break;
+    }
+    return { result, remaining: ink.filter((path) => !used.has(path)) };
+  }
+  function pointDistance(p, box) {
+    return Math.hypot(Math.max(box.left - p[0], 0, p[0] - box.right), Math.max(box.top - p[1], 0, p[1] - box.bottom));
+  }
+  function attachment(p, regions, span) {
+    const nearby = regions.flatMap(({ box }, index) => {
+      const gap = pointDistance(p, box);
+      return gap <= Math.max(span * 0.05, spanOf(box) * 0.34) ? [{ index, score: gap + distance(p, center(box)) * 0.14 }] : [];
+    }).sort((a, b) => a.score - b.score);
+    return nearby[0]?.index;
+  }
+  function joinDetachedDetails(regions, frame) {
+    if (regions.length < 2 || regions.length > 5 || !globalThis.LOWSTIM_VISION) return regions;
+    const area = (b) => Math.max(1, width(b)) * Math.max(1, height(b));
+    const [main, ...details] = [...regions].sort((a, b) => area(b.box) - area(a.box));
+    const gap = spanOf(frame) * 0.1;
+    if (!main || details.some((region) => area(region.box) > area(main.box) * 0.39 || !intersects(main.box, region.box, gap))) return regions;
+    const [lead, second] = classifyImage(globalThis.LOWSTIM_VISION, raster(regions.flatMap((region) => region.paths)));
+    if (!lead || lead.p < 0.67 || lead.p - (second?.p ?? 0) < 0.21) return regions;
+    return [{ paths: regions.flatMap((region) => region.paths), box: bounds(regions.flatMap((region) => region.paths)) }];
+  }
+  function rocketFeatures(paths, frame) {
+    const [cx, cy] = center(frame);
+    let hints = 0, recognized = false;
+    for (const angle of [0, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, Math.PI * 0.75, -Math.PI * 0.75]) {
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const turned = angle === 0 ? paths : paths.map((path) => path.map(([x2, y2]) => [(x2 - cx) * cos - (y2 - cy) * sin, (x2 - cx) * sin + (y2 - cy) * cos]));
+      const box = bounds(turned), w = width(box), h = height(box), [x, y] = center(box);
+      if (h < w * 1.14) continue;
+      const parts = turned.map((path) => ({ path, box: bounds([path]) }));
+      const body = parts.find((part) => closed(part.path, part.box) && height(part.box) > h * 0.64 && width(part.box) < w * 0.9);
+      if (!body) continue;
+      const window = parts.some((part) => part !== body && closed(part.path, part.box) && width(part.box) < w * 0.4 && height(part.box) < h * 0.39 && part.box.bottom < y + h * 0.12 && contains(center(part.box), body.box, 0));
+      const fins = parts.filter((part) => part !== body && part.box.top > box.top + h * 0.42 && part.box.bottom >= y + h * 0.18 && height(part.box) >= h * 0.105 && width(part.box) >= w * 0.075 && intersects(part.box, body.box, w * 0.13));
+      const paired = fins.some((part) => part.box.left < x - w * 0.24) && fins.some((part) => part.box.right > x + w * 0.24);
+      if (paired) {
+        hints = Math.max(hints, fins.length);
+        recognized ||= window;
+      }
+    }
+    return { hints: clamp(hints, 0, 5), recognized };
+  }
   function describe(region, box) {
     const [cx, cy] = center(region.box);
     const w = Math.max(1, width(region.box)), h = Math.max(1, height(region.box));
-    const contours = region.paths.filter((line) => length(line) >= 1).slice(0, MAX_PATHS);
+    const contours = region.paths.map((line, index) => ({ line, index, length: length(line) })).filter((item) => item.length >= 1).sort((a, b) => b.length - a.length).slice(0, MAX_PATHS).sort((a, b) => a.index - b.index).map((item) => item.line);
     const lines = (contours.length ? contours : region.paths.slice(0, 1)).map((path) => simplify(path, Math.floor(MAX_POINTS / Math.max(1, contours.length))).map(([x, y]) => [
       round(clamp((x - cx) * 2 / w, -1, 1)),
       round(clamp((y - cy) * 2 / h, -1, 1))
     ]));
     const candidates = globalThis.LOWSTIM_VISION ? classifyImage(globalThis.LOWSTIM_VISION, raster(region.paths)) : Forge.classify(region.paths);
     const likely = candidates[0], gap = (likely?.p ?? 0) - (candidates[1]?.p ?? 0);
-    const confidence = likely && likely.p >= 0.5 && gap >= 0.12;
-    const parts = contours.map((path) => ({ path, box: bounds([path]), closed: distance(path[0], path.at(-1)) < Math.min(w, h) * 0.21 }));
+    const retrained = globalThis.LOWSTIM_VISION?.version === "quickdraw-cnn-2";
+    const confidence = likely && likely.p >= (retrained ? 0.46 : 0.5) && gap >= (retrained ? 0.1 : 0.12);
+    const parts = contours.map((path) => ({ path, box: bounds([path]), closed: closed(path, region.box) }));
     const hull = parts.find((part) => part.closed && width(part.box) > w * 0.68 && part.box.top > region.box.top + h * 0.54 && height(part.box) < h * 0.45);
     const sail = hull && parts.some((part) => part !== hull && height(part.box) > h * 0.26 && part.box.bottom <= hull.box.bottom - h * 0.08);
-    const fuselage = parts.find((part) => part.closed && height(part.box) > h * 0.61 && width(part.box) < w * 0.83);
-    const window = fuselage && parts.some((part) => part !== fuselage && part.closed && width(part.box) < w * 0.39 && height(part.box) < h * 0.39 && part.box.top < cy && contains(center(part.box), fuselage.box, 0));
-    const lower = parts.filter((part) => part !== fuselage && part.box.top > region.box.top + h * 0.43 && part.box.bottom >= cy + h * 0.23 && height(part.box) >= h * 0.14 && width(part.box) >= w * 0.055);
-    const paired = lower.some((part) => part.box.left < cx - w * 0.24) && lower.some((part) => part.box.right > cx + w * 0.24);
-    const inferred = fuselage && paired && window ? "rocket" : sail ? "sailboat" : void 0;
+    const rocket = contours.length >= 3 ? rocketFeatures(contours, region.box) : void 0;
+    const inferred = rocket?.recognized ? "rocket" : sail ? "sailboat" : void 0;
     return {
       label: inferred ?? (confidence ? likely.label : void 0),
       candidates,
@@ -254,25 +397,42 @@
       span: [round(w / Math.max(width(box), 1)), round(h / Math.max(height(box), 1))],
       ratio: round(clamp(w / h, 0.18, 5)),
       contours: lines,
-      finHints: clamp(lower.length, 0, 5)
+      finHints: rocket?.hints ?? 0
     };
   }
   function analyzeSketch(strokes, mode, detectLetters = true) {
     const paths = strokes.slice(0, 80).flatMap((line) => {
-      const valid = line.slice(0, 6e3).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (!Array.isArray(line)) return [];
+      const valid = line.slice(0, 6e3).filter((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 1e5));
       return valid.length > 1 ? [simplify(valid, 64)] : [];
     });
-    const classifier = globalThis.LOWSTIM_VISION ? "quickdraw-cnn-1" : "quickdraw-mlp-2";
+    const classifier = globalThis.LOWSTIM_VISION ? (globalThis.LOWSTIM_VISION.version ?? "quickdraw-cnn-1") + "+ink-2" : "quickdraw-mlp-2+ink-2";
     if (!paths.length) return { objects: [], arrows: [], classifier };
     const frame = bounds(paths), span = Math.max(width(frame), height(frame), 1);
-    const written = detectLetters ? glyphText(paths, mode === "handwriting") : void 0;
+    const written = detectLetters ? mode === "handwriting" ? handwritingLines(paths) : glyphText(paths, false) : void 0;
     if (written) return { objects: [], arrows: [], handwriting: written, classifier };
     const { paths: ink, arrows } = arrowPaths(paths, span);
-    const regions = groups(ink.length ? ink : paths, span * 0.035).filter((region) => Math.max(width(region.box), height(region.box)) > span * 0.035 || paths.length === 1).sort((a, b) => a.box.left - b.box.left).slice(0, 8);
+    const labels = detectLetters ? captions(ink, span) : { remaining: ink, result: [] };
+    const grouped = groups(labels.remaining.length ? labels.remaining : ink.length ? ink : paths, span * 0.035).filter((region) => Math.max(width(region.box), height(region.box)) > span * 0.035 || paths.length === 1).sort((a, b) => a.box.left - b.box.left).slice(0, 8);
+    const regions = arrows.length || labels.result.length ? grouped : joinDetachedDetails(grouped, frame);
     const format = (p) => [round(clamp((p[0] - frame.left) / Math.max(1, width(frame)), 0, 1)), round(clamp((p[1] - frame.top) / Math.max(1, height(frame)), 0, 1))];
-    return { objects: regions.map((group) => describe(group, frame)), arrows: arrows.map((a) => ({ from: format(a.from), to: format(a.to) })), classifier };
+    const objectFrame = regions.length ? bounds(regions.flatMap((region) => region.paths)) : frame;
+    const objects = regions.map((group) => describe(group, objectFrame));
+    const arrowsWithObjects = arrows.map((a) => ({ from: format(a.from), to: format(a.to), fromObject: attachment(a.from, regions, span), toObject: attachment(a.to, regions, span) }));
+    const annotations = labels.result.map(({ region, text }) => {
+      let object;
+      const pointerGap = Math.max(span * 0.16, spanOf(region.box) * 0.4);
+      for (const [i, a] of arrows.entries()) {
+        if (pointDistance(a.from, region.box) <= pointerGap && arrowsWithObjects[i].toObject !== void 0) object = arrowsWithObjects[i].toObject;
+        else if (pointDistance(a.to, region.box) <= pointerGap && arrowsWithObjects[i].fromObject !== void 0) object = arrowsWithObjects[i].fromObject;
+        if (object !== void 0) break;
+      }
+      return { text, center: format(center(region.box)), object: object ?? attachment(center(region.box), regions, span) };
+    });
+    const aspect = clamp(width(objectFrame) / Math.max(1, height(objectFrame)), 0.2, 5);
+    return { objects, aspect, arrows: arrowsWithObjects, ...annotations.length ? { annotations } : {}, classifier };
   }
-  var width, height, contains, intersects, length, words;
+  var width, height, contains, intersects, length, spanOf, closed, words;
   var init_sketch = __esm({
     "src/input/sketch.ts"() {
       "use strict";
@@ -284,6 +444,8 @@
       contains = (p, box, gap) => p[0] >= box.left - gap && p[0] <= box.right + gap && p[1] >= box.top - gap && p[1] <= box.bottom + gap;
       intersects = (a, b, gap) => a.left <= b.right + gap && b.left <= a.right + gap && a.top <= b.bottom + gap && b.top <= a.bottom + gap;
       length = (stroke) => stroke.reduce((n, p, i) => n + (i > 0 ? distance(p, stroke[i - 1]) : 0), 0);
+      spanOf = (b) => Math.max(width(b), height(b), 1);
+      closed = (path, box) => path.length >= 4 && distance(path[0], path.at(-1)) <= Math.max(2, Math.min(width(box), height(box)) * 0.24);
       words = ["FISH", "BOAT", "ROCKET", "CAT", "DOG", "HOUSE", "CAR", "BIRD", "FLY", "PLAY", "GAME", "JUMP", "FROG", "MOON", "STAR", "TREE", "DUCK", "ROBOT", "SHIP", "SPACE", "RAIN", "TRAIN", "BUILD", "GO", "WING", "SWIM", "FLAP", "RACE", "GEAR", "TURTLE", "ISLAND", "OCEAN", "DRAGON", "CLOUD", "WITCH"];
     }
   });

@@ -23,7 +23,7 @@ jobs:
             platform: win32
             arch: x64
             asset: LowStim-Windows-x64.zip
-          - runner: macos-15
+          - runner: macos-26
             platform: darwin
             arch: arm64
             asset: LowStim-Mac-Apple-Silicon.zip

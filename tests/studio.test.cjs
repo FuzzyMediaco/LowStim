@@ -2,11 +2,28 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {create,studio}=require("./fixtures/studio.cjs");
 const {cases,rocket,boat,island,connection,form,letters}=require("./fixtures/examples.cjs");
+const {cases:inkCases}=require("./fixtures/sketch-intent.cjs");
 const clone=item=>JSON.parse(JSON.stringify(item));
 const root=scene=>scene.nodes.find(node=>node.id===scene.actor);
 const point=b=>({x:b.x,y:b.y});
 const seconds=(state,elapsed)=>{for(let i=0;i<elapsed*60;i++)studio.step(state,1/60)};
 const record=(state)=>state.bodies.map(({spec,x,y,angle,phase,placed,reached})=>[spec.id,x,y,angle,phase,placed,reached]);
+
+test("handwriting across two rows preserves the reading order for correction",()=>{
+  const boatWord=inkCases.find(item=>item.id==="block-caption").strokes;
+  const nextLine=letters.map(path=>path.map(([x,y])=>[x,y+116]));
+  const drawing=studio.analyzeSketch([...nextLine,...boatWord],"handwriting");
+  assert.equal(drawing.handwriting,"BOAT FISH");
+});
+
+test("two overlapping contours keep their scale and relative placement",()=>{
+  const fixture=inkCases.find(item=>item.id==="overlapping-outlines");
+  const scene=create(fixture.idea,{...fixture,level:"low"});
+  const [a,b]=scene.nodes.filter(node=>node.shape.contours);
+  assert.ok(a&&b);
+  assert.ok(Math.abs(a.x-b.x)<(a.width+b.width)/2);
+  assert.ok(Math.abs(a.y-b.y)<(a.height+b.height)/2);
+});
 
 test("rough rocket retains its three fins, then supports a short hop, orbit, and landing",()=>{
   const drawing=studio.analyzeSketch(rocket,"draw");
@@ -48,6 +65,19 @@ test("a boat steers past islands and proceeds through two compatible objectives"
     }
     if(state.actor.x>225&&dest.x>225&&dest.y<85)steer({x:268,y:96});
     steer(dest);
+  }
+  assert.ok(state.complete);
+});
+test("a generated harbor uses the drawn obstacle outlines and its course can be finished",()=>{
+  const sketch=inkCases.find(item=>item.id==="drawn-harbor");
+  const scene=create(sketch.idea,sketch), state=studio.start(scene);
+  const shores=scene.nodes.filter(node=>node.role==="obstacle");
+  assert.equal(shores.length,2);
+  assert.ok(shores.every(node=>node.shape.kind==="island"&&node.shape.contours?.length>=2));
+  for (const id of scene.stages[0].targets) {
+    const p=point(state.byId.get(id));
+    studio.press(state,point(state.actor));studio.move(state,p);studio.release(state,p);
+    seconds(state,4);
   }
   assert.ok(state.complete);
 });
