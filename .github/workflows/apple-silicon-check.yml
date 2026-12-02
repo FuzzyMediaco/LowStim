@@ -1,0 +1,47 @@
+name: LowStim Apple silicon compatibility
+on:
+  push:
+    branches: ['release-check/lowstim-apple-silicon']
+permissions:
+  contents: read
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+      - name: Exercise the downloaded edition's Apple silicon launcher
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          out="$RUNNER_TEMP/portable"
+          mkdir -p "$out/test-path"
+          cp -a dist "$out/slate"
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -buildid=" -o "$out/LowStim" download/launcher.go
+          printf '#!/bin/sh\nexit 0\n' > "$out/test-path/open"
+          chmod +x "$out/test-path/open"
+          PATH="$out/test-path:$PATH" "$out/LowStim" > "$out/launcher.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:41731/release.json -o "$out/version"; then break; fi
+            sleep 1
+          done
+          cmp dist/release.json "$out/version"
+          curl -fsS http://127.0.0.1:41731/studio-engine.js -o "$out/engine"
+          cmp dist/studio-engine.js "$out/engine"
+      - name: Package and exercise the Electron wrapper
+        run: |
+          bash desktop/package.sh darwin arm64 "$RUNNER_TEMP/lowstim-build" "$RUNNER_TEMP/lowstim-out"
+          app="$RUNNER_TEMP/lowstim-out/LowStim-darwin-arm64/LowStim.app"
+          codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "$app"
+          codesign --verify --deep "$app"
+          "$app/Contents/MacOS/LowStim" --lowstim-smoke-test --lowstim-voice-sample "$RUNNER_TEMP/lowstim-build/whisper/samples/jfk.wav"
