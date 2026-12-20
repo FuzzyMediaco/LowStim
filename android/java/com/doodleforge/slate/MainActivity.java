@@ -34,16 +34,20 @@ public final class MainActivity extends Activity {
     private static final int MAX_PROJECT_BYTES = 96000;
     private static final long MAX_MODEL_BYTES = 3_000_000_000L;
     private static final ExecutorService MODEL_WORKER = Executors.newSingleThreadExecutor();
-    private static final boolean NATIVE_AVAILABLE;
-    static {
-        boolean loaded;
+    // Only MODEL_WORKER may touch the optional planner. Neither native
+    // initialization nor model discovery should block starting the canvas.
+    private static boolean loaded;
+    private static volatile boolean unavailable;
+    private static boolean loadPlanner() {
+        if (loaded) return true;
+        if (unavailable) return false;
         try {
             System.loadLibrary("forge");
             loaded = true;
-        } catch (UnsatisfiedLinkError unavailable) {
-            loaded = false;
+        } catch (LinkageError | SecurityException failure) {
+            unavailable = true;
         }
-        NATIVE_AVAILABLE = loaded;
+        return loaded;
     }
     private static native String generate(String path, String prompt, String grammar, String adapter);
     private static native void resetModel();
@@ -59,12 +63,19 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setDecorFitsSystemWindows(true);
-        final WindowInsetsController controller = getWindow().getInsetsController();
-        if (controller != null) {
-            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            controller.hide(WindowInsets.Type.systemBars());
+        try {
+            openSlate();
+        } catch (RuntimeException | LinkageError failure) {
+            // An unavailable or updating WebView must not cause a crash loop.
+            android.widget.TextView message = new android.widget.TextView(this);
+            message.setPadding(48,96,48,48);
+            message.setText("Could not open the slate. Check Android System WebView and restart LowStim. "
+                + failure.getClass().getSimpleName());
+            setContentView(message);
         }
+    }
+
+    private void openSlate() {
         model = new File(getFilesDir(), "planner.gguf");
         speech = new OfflineSpeech(this);
         web = new WebView(this);
@@ -99,13 +110,37 @@ public final class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl(ASSET_ORIGIN + "/index.html");
-        tts = new TextToSpeech(this, result -> runOnUiThread(() -> {
-            if (destroyed || result != TextToSpeech.SUCCESS || tts == null || tts.getVoices() == null) return;
-            tts.getVoices().stream()
-                .filter(voice -> !voice.isNetworkConnectionRequired() && voice.getLocale().getLanguage().equals("en")
-                    && (voice.getFeatures() == null || !voice.getFeatures().contains("notInstalled")))
-                .findFirst().ifPresent(voice -> ttsReady = tts.setVoice(voice) == TextToSpeech.SUCCESS);
-        }));
+        web.post(() -> {
+            if (destroyed || !web.isAttachedToWindow()) return;
+            WindowInsetsController controller = web.getWindowInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        });
+    }
+
+    private void speakOffline(String line) {
+        if (destroyed || line == null || line.length() > 240) return;
+        if (ttsReady) { tts.speak(line, TextToSpeech.QUEUE_FLUSH, null, "forge-avatar"); return; }
+        if (tts != null) return;
+        try {
+            tts = new TextToSpeech(this, result -> runOnUiThread(() -> {
+                if (destroyed || result != TextToSpeech.SUCCESS || tts == null) return;
+                java.util.Set<android.speech.tts.Voice> voices = tts.getVoices();
+                if (voices == null) return;
+                for (android.speech.tts.Voice voice : voices) {
+                    if (voice == null || voice.isNetworkConnectionRequired() || voice.getLocale() == null
+                            || !"en".equals(voice.getLocale().getLanguage())
+                            || (voice.getFeatures() != null && voice.getFeatures().contains("notInstalled"))) continue;
+                    if (tts.setVoice(voice) == TextToSpeech.SUCCESS) {
+                        ttsReady = true;
+                        tts.speak(line, TextToSpeech.QUEUE_FLUSH, null, "forge-avatar");
+                        break;
+                    }
+                }
+            }));
+        } catch (RuntimeException unavailable) { ttsReady = false; }
     }
 
     private void script(String code) {
@@ -132,21 +167,24 @@ public final class MainActivity extends Activity {
     }
 
     public final class DeviceBridge {
-        @JavascriptInterface public boolean hasModel() { return NATIVE_AVAILABLE && model.isFile(); }
+        @JavascriptInterface public boolean hasModel() { return !unavailable && model.isFile(); }
         @JavascriptInterface public void plan(int id, String prompt, String grammar) {
             if (!hasModel() || prompt.length() > 6400 || grammar.length() > 6000) {
                 script("window.slatePlanResult?.(" + id + ",'')");
                 return;
             }
             MODEL_WORKER.execute(() -> {
-                String output = generate(model.getAbsolutePath(), prompt, grammar, sceneAdapter());
+                String output = "";
+                try {
+                    if (loadPlanner()) output = generate(model.getAbsolutePath(), prompt, grammar, sceneAdapter());
+                } catch (LinkageError | RuntimeException failure) { unavailable = true; }
                 script("window.slatePlanResult?.(" + id + "," + JSONObject.quote(output) + ")");
             });
         }
         @JavascriptInterface public void importModel() {
             runOnUiThread(() -> {
                 if (choosing || destroyed) return;
-                if (!NATIVE_AVAILABLE) { modelResult("This phone could not load the ARM64 model engine."); return; }
+                if (unavailable) { modelResult("This phone could not load the ARM64 model engine."); return; }
                 choosing = true;
                 Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 try { startActivityForResult(picker, MODEL_PICKER); }
@@ -187,9 +225,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> speech.stop());
         }
         @JavascriptInterface public void say(String line) {
-            runOnUiThread(() -> {
-                if (!destroyed && ttsReady) tts.speak(line, TextToSpeech.QUEUE_FLUSH, null, "forge-avatar");
-            });
+            runOnUiThread(() -> speakOffline(line));
         }
     }
 
@@ -285,7 +321,7 @@ public final class MainActivity extends Activity {
             }
             java.nio.file.Files.move(temporary.toPath(), model.toPath(),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            resetModel();
+            if (loaded) resetModel();
             modelResult("Model imported. Qwen loads the first time you make a scene.");
         } catch (IOException | SecurityException error) {
             temporary.delete();
