@@ -75,6 +75,18 @@ async function test() {
       return {value, name: recipe.name, altitude:Math.round(world.altitude)};
     });
     console.log("Offline Qwen:", JSON.stringify(scene));
+    const kit=await page.evaluate(async()=>{
+      const api=LowStimStudio,idea="Make a turtle with a windmill and a village on its back";
+      const req=api.toolRequest(idea,"turtle");
+      const t=performance.now();
+      const steps=api.readTools(JSON.parse(await LowStimModels.plan(req.prompt,req.grammar)));
+      if(!steps?.length)throw Error("Invalid workshop response");
+      const options={seed:416,level:"medium"};
+      const recipe=api.compose({idea,...options,tools:steps,legacy:Forge.recipe(idea,"",null,options),planner:"qwen-workshop"});
+      if(!api.isScene(recipe)||!recipe.space?.parts.some(p=>p.form==="cabin")||!recipe.space.parts.some(p=>p.form==="rotor"))throw Error("Missing compound structure");
+      return {steps,ms:Math.round(performance.now()-t),parts:recipe.space.parts.length};
+    });
+    console.log("Offline spatial tools:",JSON.stringify(kit));
     if(extended) {
       await page.evaluate(()=>LowStimModels.select("extended"));
       const composition=await page.evaluate(async()=>{

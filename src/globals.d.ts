@@ -5,6 +5,7 @@ declare global {
   const Catalog: {
     families: readonly string[]
     variantsPerFamily: number
+    raster(id: number): Uint8Array | null
     familyFor(text: string): string | null
     blockId(family: string, variant?: number): number | null
     block(id: number): {id:number; family:string; group:string; variant:number} | null

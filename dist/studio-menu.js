@@ -1,5 +1,5 @@
 "use strict";
-function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpenRecord, onClose, onSketch, canUndo, canRedo, onUndo, onRedo, onResume}) {
+function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpenRecord, onClose, onSketch, canUndo, canRedo, onUndo, onRedo, onResume,onTurn,onReuse}) {
   const $ = id => document.getElementById(id);
   const dialog = $("collection");
   const accounts = globalThis.LowStimAccount;
@@ -113,6 +113,8 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     options.onclick = () => {
       $("projectOptions").hidden = false;
       $("projectTitle").textContent = open.textContent;
+      $("reuseProject").hidden = !LowStimStudio.isScene(current()?.recipe) || !LowStimStudio.isScene(record.recipe);
+      $("reuseProject").onclick = () => { dialog.close(); onReuse(record.recipe); };
       $("projectHistory").hidden = draft;
       $("versions").replaceChildren();
       $("libraryNotice").textContent = "";
@@ -342,6 +344,9 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
       $("panel-" + item.dataset.tab).hidden = !active;
     }
     $("refine").hidden = $("drawMore").hidden = !current();
+    const page = current()?.recipe;
+    $("spatialTools").hidden = !LowStimStudio.isScene(page);
+    $("trace").hidden = !page?.nodes?.find(p => p.id === page.actor)?.shape.contours;
     $("undo").hidden = !canUndo();
     $("redo").hidden = !canRedo();
     $("resumeDraft").hidden = true;
@@ -358,6 +363,10 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
   $("close").onclick = () => dialog.close();
   $("new").onclick = () => { dialog.close(); onNew(); };
   $("refine").onclick = () => { dialog.close(); onRefine(); };
+  $("turn").onclick = () => { dialog.close(); onTurn(false); };
+  $("front").onclick = () => { dialog.close(); onTurn(true); };
+  $("surfaceInk").onclick = () => { dialog.close(); onSketch("surface"); };
+  $("trace").onclick = () => { dialog.close(); onSketch("trace"); };
   $("drawMore").onclick = () => { dialog.close(); onSketch("draw"); };
   $("writeInk").onclick = () => { dialog.close(); onSketch("handwriting"); };
   $("undo").onclick = () => { dialog.close(); onUndo(); };

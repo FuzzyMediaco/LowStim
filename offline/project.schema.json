@@ -43,6 +43,762 @@
             "nodes",
             "links",
             "stages",
+            "source",
+            "space"
+          ],
+          "properties": {
+            "version": {
+              "const": 4
+            },
+            "engine": {
+              "const": "4.0"
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "activity": {
+              "enum": [
+                "animation",
+                "game"
+              ]
+            },
+            "mechanic": {
+              "enum": [
+                "still",
+                "drift",
+                "launch",
+                "sail",
+                "dodge",
+                "race",
+                "steer",
+                "collect",
+                "guide",
+                "explore",
+                "assemble",
+                "catch",
+                "match",
+                "stack",
+                "balance",
+                "cannon",
+                "jump",
+                "pet",
+                "swim",
+                "machine",
+                "build",
+                "sandbox",
+                "flock",
+                "sway",
+                "bloom",
+                "tumble",
+                "pulse",
+                "shimmer",
+                "unfurl",
+                "rise",
+                "march",
+                "swirl",
+                "trail"
+              ]
+            },
+            "level": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "extra high",
+                "max"
+              ]
+            },
+            "environment": {
+              "enum": [
+                "paper",
+                "ocean",
+                "underwater",
+                "space",
+                "sky",
+                "road",
+                "forest",
+                "garden",
+                "workshop",
+                "mountains",
+                "room"
+              ]
+            },
+            "camera": {
+              "enum": [
+                "side",
+                "overhead",
+                "follow"
+              ]
+            },
+            "sound": {
+              "enum": [
+                "silent",
+                "soft"
+              ]
+            },
+            "actor": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 24,
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "label",
+                  "x",
+                  "y",
+                  "width",
+                  "height",
+                  "angle",
+                  "layer",
+                  "ink",
+                  "role",
+                  "shape",
+                  "motion",
+                  "body",
+                  "controls",
+                  "awake"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 320
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1392
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 3,
+                    "maximum": 230
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 3,
+                    "maximum": 165
+                  },
+                  "angle": {
+                    "type": "number",
+                    "minimum": -360,
+                    "maximum": 360
+                  },
+                  "layer": {
+                    "type": "integer",
+                    "minimum": -8,
+                    "maximum": 16
+                  },
+                  "ink": {
+                    "enum": [
+                      "paper",
+                      "light",
+                      "gray",
+                      "dark",
+                      "ink"
+                    ]
+                  },
+                  "role": {
+                    "enum": [
+                      "actor",
+                      "decoration",
+                      "obstacle",
+                      "target",
+                      "piece",
+                      "platform"
+                    ]
+                  },
+                  "shape": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "detail"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "rocket",
+                          "boat",
+                          "fish",
+                          "creature",
+                          "house",
+                          "room",
+                          "machine",
+                          "car",
+                          "island",
+                          "rock",
+                          "gear",
+                          "wheel",
+                          "wing",
+                          "star",
+                          "flag",
+                          "ball",
+                          "block",
+                          "ramp",
+                          "plant",
+                          "ring",
+                          "ellipse",
+                          "ink",
+                          "catalog"
+                        ]
+                      },
+                      "block": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 305999
+                      },
+                      "detail": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "fragment": {
+                        "enum": [
+                          "nose",
+                          "cabin",
+                          "fins",
+                          "motor"
+                        ]
+                      },
+                      "contours": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "minItems": 1,
+                        "items": {
+                          "type": "array",
+                          "maxItems": 192,
+                          "minItems": 2,
+                          "items": {
+                            "type": "array",
+                            "maxItems": 2,
+                            "minItems": 2,
+                            "items": {
+                              "type": "number",
+                              "minimum": -1,
+                              "maximum": 1
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "kind": {
+                              "const": "catalog"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "block"
+                          ]
+                        }
+                      },
+                      {
+                        "if": {
+                          "properties": {
+                            "kind": {
+                              "const": "ink"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "contours"
+                          ]
+                        }
+                      },
+                      {
+                        "if": {
+                          "required": [
+                            "fragment"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "kind": {
+                              "const": "rocket"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "motion": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "minItems": 0,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "rate",
+                        "amount"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "float",
+                            "swim",
+                            "flap",
+                            "walk",
+                            "spin",
+                            "swing",
+                            "pulse",
+                            "sway",
+                            "spring",
+                            "orbit",
+                            "unfold",
+                            "tumble",
+                            "drift",
+                            "rise",
+                            "glint",
+                            "trail"
+                          ]
+                        },
+                        "rate": {
+                          "type": "number",
+                          "minimum": 0.05,
+                          "maximum": 6
+                        },
+                        "amount": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 2
+                        }
+                      }
+                    }
+                  },
+                  "body": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "gravity",
+                      "bounce"
+                    ],
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "fixed",
+                          "dynamic",
+                          "sensor"
+                        ]
+                      },
+                      "gravity": {
+                        "type": "number",
+                        "minimum": -140,
+                        "maximum": 180
+                      },
+                      "bounce": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  "controls": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "minItems": 0,
+                    "items": {
+                      "enum": [
+                        "drag",
+                        "steer",
+                        "thrust",
+                        "toggle",
+                        "jump",
+                        "snap",
+                        "push",
+                        "pulse",
+                        "puff"
+                      ]
+                    }
+                  },
+                  "awake": {
+                    "type": "boolean"
+                  },
+                  "socket": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 320
+                    }
+                  }
+                }
+              }
+            },
+            "links": {
+              "type": "array",
+              "maxItems": 24,
+              "minItems": 0,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "to",
+                  "kind",
+                  "offset"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                  },
+                  "kind": {
+                    "enum": [
+                      "mount",
+                      "signal",
+                      "follow",
+                      "hinge",
+                      "tether"
+                    ]
+                  },
+                  "offset": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": -160,
+                      "maximum": 160
+                    }
+                  }
+                }
+              }
+            },
+            "stages": {
+              "type": "array",
+              "maxItems": 5,
+              "minItems": 0,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "goal",
+                  "targets",
+                  "amount"
+                ],
+                "properties": {
+                  "goal": {
+                    "enum": [
+                      "reach",
+                      "collect",
+                      "fit",
+                      "altitude",
+                      "stack",
+                      "activate",
+                      "balance",
+                      "match",
+                      "catch"
+                    ]
+                  },
+                  "targets": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "minItems": 0,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                    },
+                    "uniqueItems": true
+                  },
+                  "amount": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 1800
+                  },
+                  "seconds": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 180
+                  }
+                }
+              }
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "input",
+                "planner"
+              ],
+              "properties": {
+                "input": {
+                  "enum": [
+                    "sketch",
+                    "text",
+                    "mixed"
+                  ]
+                },
+                "planner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 52
+                },
+                "vision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                }
+              }
+            },
+            "space": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "turn",
+                "parts",
+                "rules",
+                "marks"
+              ],
+              "properties": {
+                "turn": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "parts": {
+                  "type": "array",
+                  "maxItems": 48,
+                  "minItems": 0,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "parent",
+                      "form",
+                      "at",
+                      "size",
+                      "side"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                      },
+                      "parent": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                      },
+                      "form": {
+                        "enum": [
+                          "cabin",
+                          "dome",
+                          "tower",
+                          "roof",
+                          "tree",
+                          "sprout",
+                          "rock",
+                          "bridge",
+                          "wheel",
+                          "rotor",
+                          "wing",
+                          "leg",
+                          "tail",
+                          "fin",
+                          "eye",
+                          "lamp",
+                          "sail",
+                          "antenna",
+                          "bell",
+                          "ring",
+                          "ball",
+                          "leaf",
+                          "petal",
+                          "pipe",
+                          "cloud",
+                          "person",
+                          "drop",
+                          "gear",
+                          "key",
+                          "star",
+                          "balloon",
+                          "tentacle",
+                          "panel"
+                        ]
+                      },
+                      "at": {
+                        "type": "array",
+                        "maxItems": 3,
+                        "minItems": 3,
+                        "items": {
+                          "type": "number",
+                          "minimum": -2,
+                          "maximum": 2
+                        }
+                      },
+                      "size": {
+                        "type": "number",
+                        "minimum": 0.025,
+                        "maximum": 1.25
+                      },
+                      "side": {
+                        "enum": [
+                          -1,
+                          1
+                        ]
+                      }
+                    }
+                  }
+                },
+                "rules": {
+                  "type": "array",
+                  "maxItems": 48,
+                  "minItems": 0,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "source",
+                      "when",
+                      "target",
+                      "do",
+                      "gain"
+                    ],
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                      },
+                      "when": {
+                        "enum": [
+                          "always",
+                          "tap",
+                          "hold",
+                          "move",
+                          "impact",
+                          "water",
+                          "near",
+                          "drive",
+                          "ink",
+                          "collect"
+                        ]
+                      },
+                      "target": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                      },
+                      "do": {
+                        "enum": [
+                          "spin",
+                          "open",
+                          "grow",
+                          "flap",
+                          "step",
+                          "lift",
+                          "bend",
+                          "bounce",
+                          "orbit",
+                          "breathe",
+                          "roll"
+                        ]
+                      },
+                      "gain": {
+                        "type": "number",
+                        "minimum": -3,
+                        "maximum": 3
+                      }
+                    }
+                  }
+                },
+                "marks": {
+                  "type": "array",
+                  "maxItems": 24,
+                  "minItems": 0,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "on",
+                      "path"
+                    ],
+                    "properties": {
+                      "on": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                      },
+                      "path": {
+                        "type": "array",
+                        "maxItems": 320,
+                        "minItems": 2,
+                        "items": {
+                          "type": "array",
+                          "maxItems": 3,
+                          "minItems": 3,
+                          "items": {
+                            "type": "number",
+                            "minimum": -2,
+                            "maximum": 2
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "engine",
+            "seed",
+            "name",
+            "subject",
+            "activity",
+            "mechanic",
+            "level",
+            "environment",
+            "camera",
+            "sound",
+            "actor",
+            "nodes",
+            "links",
+            "stages",
             "source"
           ],
           "properties": {

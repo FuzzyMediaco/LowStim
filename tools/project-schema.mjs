@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import {controls,environments,goals,inks,levels,mechanics,motions,roles,shapes,MAX_OBJECTS,MAX_PATHS,MAX_POINTS} from "../cloud/scene-validation.mjs";
+import {forms,actions,triggers,MAX_PARTS,MAX_RULES,MAX_MARKS,MAX_MARK_POINTS,controls,environments,goals,inks,levels,mechanics,motions,roles,shapes,MAX_OBJECTS,MAX_PATHS,MAX_POINTS} from "../cloud/scene-validation.mjs";
 const integer=(minimum,maximum)=>({type:"integer",minimum,maximum});
 const number=(minimum,maximum)=>({type:"number",minimum,maximum});
 const string=(maxLength)=>({type:"string",minLength:1,maxLength});
@@ -26,10 +26,16 @@ const current=exact({version:{const:3},engine:{const:"3.0"},seed:integer(0,42949
   links:list(exact({from:id,to:id,kind:enumOf(["mount","signal","follow","hinge","tether"]),offset:point(-160,160)}),24),
   stages:list(exact({goal:enumOf(goals),targets:{...list(id,MAX_OBJECTS),uniqueItems:true},amount:number(1,1800),seconds:number(5,180)},["seconds"]),5),
   source:exact({input:enumOf(["sketch","text","mixed"]),planner:string(52),vision:string(48)},["vision"])});
+const vec=list(number(-2,2),3,3);
+const space=exact({turn:number(-180,180),
+  parts:list(exact({id,parent:id,form:enumOf(forms),at:vec,size:number(.025,1.25),side:enumOf([-1,1])}),MAX_PARTS),
+  rules:list(exact({source:id,when:enumOf(triggers),target:id,do:enumOf(actions),gain:number(-3,3)}),MAX_RULES),
+  marks:list(exact({on:id,path:list(vec,MAX_MARK_POINTS,2)}),MAX_MARKS)});
+const spatial=exact({...current.properties,version:{const:4},engine:{const:"4.0"},space});
 const prior=JSON.parse(fs.readFileSync("offline/scene.schema.json","utf8"));
 const schema={
   $schema:"https://json-schema.org/draft/2020-12/schema",title:"LowStim portable creation",
   description:"The runtime also checks references and mount cycles, total contour points per node, and encoded scene size.",
-  ...exact({format:{const:"lowstim"},version:{const:1},title:string(160),scene:{anyOf:[current,...prior.anyOf??prior.oneOf??[prior]]}})
+  ...exact({format:{const:"lowstim"},version:{const:1},title:string(160),scene:{anyOf:[spatial,current,...prior.anyOf??prior.oneOf??[prior]]}})
 };
 fs.writeFileSync("offline/project.schema.json",JSON.stringify(schema,null,2)+"\n");

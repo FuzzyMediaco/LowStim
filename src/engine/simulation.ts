@@ -1,3 +1,5 @@
+import {drivers,owner,runRules,toggle} from "./behavior"
+import type {Drivers} from "./behavior"
 import {HEIGHT,WIDTH,levels} from "./schema"
 import type {Scene,Link,Node,Point,Stage} from "./schema"
 import {clamp,distance,hash,rng} from "./math"
@@ -13,7 +15,7 @@ type Effect = {x:number;y:number;vx:number;vy:number;life:number;kind:"ring"|"wa
 type Dart = {x:number;y:number;vx:number;vy:number;life:number}
 type Mark = {x:number;y:number;n:number;phase:number}
 export type Simulation = {
-  recipe:Scene; actor:Body; bodies:Body[]; byId:Map<string,Body>; mounts:Link[]
+  recipe:Scene; drivers:Drivers; turn:number; actor:Body; bodies:Body[]; byId:Map<string,Body>; mounts:Link[]
   mechanics:Scene["mechanic"]; mechanic:Scene["mechanic"]; intensity:number; random:()=>number; paper:Mark[]
   x:number; y:number; homeX:number; homeY:number; t:number; timeScale:number; carry:number; tick:number
   effects:Effect[]; darts:Dart[]; pointer:Pointer|undefined; target:Point|undefined; thrust:boolean; started:boolean
@@ -49,7 +51,7 @@ export function start(scene:Scene,reduced=false):Simulation {
   }))
   const byId=new Map(bodies.map(body=>[body.spec.id,body])), actor=byId.get(scene.actor)!
   const intensity=levels.indexOf(scene.level)
-  return {recipe:scene,actor,bodies,byId,mounts:linkOrder(scene.links),mechanics:scene.mechanic,mechanic:scene.mechanic,intensity,
+  return {recipe:scene,drivers:drivers(scene),turn:scene.space?.turn??0,actor,bodies,byId,mounts:linkOrder(scene.links),mechanics:scene.mechanic,mechanic:scene.mechanic,intensity,
     random:rng(scene.seed^0x2947836),paper:scenery(scene.seed),x:actor.x,y:actor.y,homeX:actor.x,homeY:actor.y,
     t:0,timeScale:intensity===0?.36:.62+.125*intensity,carry:0,tick:0,
     effects:[],darts:[],pointer:undefined,target:undefined,thrust:false,started:false,
@@ -94,9 +96,19 @@ export function press(s:Simulation,point:{x:number;y:number}) {
   const p:Point=[point.x,point.y]
   if(s.expired)Object.assign(s,start(s.recipe,s.reduced))
   const actor=s.actor
-  let picked=hitTest(s,p)
+  const d=s.drivers
+  const id=d.pick?.(Math.floor(point.y)*WIDTH+Math.floor(point.x))
+  let picked=id?s.byId.get(owner(d,id)):undefined
+  if(picked?.placed||picked?.reached||!picked?.spec.controls.length)picked=undefined
+  picked??=hitTest(s,p)
+  if(id&& !s.quiet){
+    d.contact=id
+    if(id!==picked?.spec.id)toggle(d,id)
+    if(d.parent.has(id)&&owner(d,id)!==picked?.spec.id)toggle(d,owner(d,id))
+  }
   if(!picked&&actor.spec.controls.includes("steer"))picked=actor
   if(!picked)return
+  if(!s.quiet)toggle(d,picked.spec.id)
   const current=picked.spec.controls
   s.pointer={id:picked.spec.id,start:p,last:p,offset:[p[0]-picked.x,p[1]-picked.y],moved:false}
   s.started=true
@@ -129,6 +141,7 @@ export function move(s:Simulation, point:{x:number;y:number}) {
   pointer.last=p
 }
 export function release(s:Simulation,point:{x:number;y:number}) {
+  s.drivers.contact=""
   if(!s.pointer)return
   const body=s.byId.get(s.pointer.id)
   move(s,point)
@@ -145,6 +158,7 @@ export function release(s:Simulation,point:{x:number;y:number}) {
   return edit
 }
 export function cancel(s:Simulation) {
+  s.drivers.contact=""
   s.pointer=undefined
   s.thrust=false
   s.target=undefined
@@ -311,6 +325,7 @@ function tick(s:Simulation) {
   s.darts=s.darts.filter(item=>item.life>0&&item.x>0&&item.x<WIDTH)
   for(const effect of s.effects){effect.x+=effect.vx*d;effect.y+=effect.vy*d;effect.life-=d}
   s.effects=s.effects.filter(effect=>effect.life>0)
+  runRules(s,d)
   goals(s,d)
   s.x=s.actor.x;s.y=s.actor.y
 }
@@ -334,6 +349,11 @@ export function hint(s:Simulation) {
     cannon:"Tap the ship to fire at the rings",race:"Steer through the markers",catch:"Move under the falling stars",
     stack:"Drag the pieces onto the stack",balance:"Keep the pieces steady",guide:"Guide it through the markers",
     explore:"Move through the scene to find the markers"
+  }
+  if(s.recipe.space&&!s.quiet&&!s.complete&&!feedback[s.mechanic]){
+    if(s.drivers.links.some(d=>d.rule.when==="tap"))return "Tap to start or reverse"
+    if(s.drivers.links.some(d=>d.rule.when==="hold"))return "Hold to bring it to life"
+    if(s.actor.spec.controls.includes("steer"))return "Drag to guide"
   }
   return feedback[s.mechanic]??""
 }

@@ -66,6 +66,9 @@
       </fieldset>
       <p id="levelInfo" class="muted" aria-live="polite"></p>
       <div class="actions"><button id="new">Blank slate</button><button id="refine" hidden>Change this scene</button><button id="drawMore" hidden>Draw onto scene</button><button id="writeInk">Read handwriting</button></div>
+      <div class="actions" id="spatialTools" hidden>
+        <button id="turn">Turn in 3D</button><button id="front">Front view</button><button id="surfaceInk">Draw on a surface</button><button id="trace">Edit original ink</button>
+      </div>
       <div class="actions"><button id="undo" hidden>Undo</button><button id="redo" hidden>Redo</button><button id="resumeDraft" hidden>Resume draft</button></div>
       <label class="choice"><input type="checkbox" id="soundEnabled"> Allow soft sound when requested</label>
       <p><a href="./gallery.html" id="galleryLink">Open playable examples</a></p>
@@ -76,7 +79,7 @@
       <div class="saved-list" id="saved"></div><div id="drafts" class="saved-list"></div>
       <section id="projectOptions" hidden aria-label="Creation options">
         <h3 id="projectTitle"></h3>
-        <div class="actions"><button id="duplicateProject">Duplicate</button><button id="exportProject">Export</button><button id="projectHistory">History</button><button id="deleteProject">Delete</button></div>
+        <div class="actions"><button id="reuseProject" hidden>Add to this scene</button><button id="duplicateProject">Duplicate</button><button id="exportProject">Export</button><button id="projectHistory">History</button><button id="deleteProject">Delete</button></div>
         <div id="versions" class="saved-list"></div>
       </section>
       <p class="note" id="libraryNotice" aria-live="polite"></p>

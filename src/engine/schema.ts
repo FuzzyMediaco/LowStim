@@ -1,6 +1,9 @@
+import {validSpace} from "./spatial"
+import type {Space} from "./spatial"
+export * from "./spatial"
 /** Portable scene language. Its numbers address the same 320 × 192 grid on every device. */
 export const WIDTH = 320, HEIGHT = 192
-export const ENGINE_VERSION = "3.0"
+export const ENGINE_VERSION = "4.0"
 export const levels = ["low", "medium", "high", "extra high", "max"] as const
 export const environments = ["paper", "ocean", "underwater", "space", "sky", "road", "forest", "garden", "workshop", "mountains", "room"] as const
 export const mechanics = ["still", "drift", "launch", "sail", "dodge", "race", "steer", "collect", "guide", "explore", "assemble", "catch", "match", "stack", "balance", "cannon", "jump", "pet", "swim", "machine", "build", "sandbox", "flock", "sway", "bloom", "tumble", "pulse", "shimmer", "unfurl", "rise", "march", "swirl", "trail"] as const
@@ -44,8 +47,9 @@ export type Node = {
 export type Link = {from: string; to: string; kind: "mount" | "signal" | "follow" | "hinge" | "tether"; offset: Point}
 export type Stage = {goal: Goal; targets: string[]; amount: number; seconds?: number}
 export type Scene = {
-  version: 3
-  engine: "3.0"
+  version: 3 | 4
+  engine: "3.0" | "4.0"
+  space?: Space
   seed: number
   name: string
   subject: string
@@ -93,7 +97,7 @@ const point = (value: unknown, lo: number, hi: number): value is Point =>
   Array.isArray(value) && value.length === 2 && isRange(value[0], lo, hi) && isRange(value[1], lo, hi)
 const idList = (value: unknown, max: number): value is string[] => series(value, max) && value.every(key)
 const nodeKeys = ["id","label","x","y","width","height","angle","layer","ink","role","shape","motion","body","controls","awake","socket"]
-const sceneKeys = ["version","engine","seed","name","subject","activity","mechanic","level","environment","camera","sound","actor","nodes","links","stages","source"]
+const sceneKeys = ["space","version","engine","seed","name","subject","activity","mechanic","level","environment","camera","sound","actor","nodes","links","stages","source"]
 
 function validNode(value: unknown): value is Node {
   if (!obj(value) || !keys(value, nodeKeys) || !key(value.id) || !text(value.label, 48) ||
@@ -121,7 +125,8 @@ function validNode(value: unknown): value is Node {
 }
 
 export function isScene(value: unknown): value is Scene {
-  if (!obj(value) || !keys(value, sceneKeys) || value.version !== 3 || value.engine !== ENGINE_VERSION ||
+  if (!obj(value) || !keys(value, sceneKeys) || !((value.version === 3 && value.engine === "3.0" && !Object.hasOwn(value,"space")) ||
+      (value.version === 4 && value.engine === ENGINE_VERSION)) ||
       !integer(value.seed, 0, 4294967295) || !text(value.name, 96) || !text(value.subject, 100) ||
       !oneOf(["game","animation"],value.activity) || !oneOf(mechanics,value.mechanic) ||
       !oneOf(levels,value.level) || !oneOf(environments,value.environment) ||
@@ -129,6 +134,7 @@ export function isScene(value: unknown): value is Scene {
       !key(value.actor) || !series(value.nodes,MAX_OBJECTS) || !value.nodes.every(validNode) ||
       !series(value.links,24) || !series(value.stages,5)) return false
   const ids = new Set(value.nodes.map(node => node.id))
+  if (value.version===4 && !validSpace(value.space,ids)) return false
   if (ids.size !== value.nodes.length || !ids.has(value.actor)) return false
   const anchored = new Map<string,string>()
   for (const link of value.links) {

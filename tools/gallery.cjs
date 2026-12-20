@@ -10,7 +10,17 @@ const studies=[
   ["overlapping-outlines","Overlapping Outlines"],
   ["continuous-arrow","A One-Stroke Connection"]
 ].map(([id,title],i)=>({...inkCases.find(item=>item.id===id),title,seed:105+i}));
-const records=[...cases,...studies].map(fixture=>{
+const worlds=[
+  ["walking-village","The Wandering Village","A walking turtle with a tiny village and a windmill on its back",11],
+  ["glasshouse","Under the Roof","A house with a waterwheel that opens the roof above a greenhouse",991],
+  ["garden-sub","The Diving Garden","A submarine that grows vegetables while I hold it",781],
+  ["ink-planet","A World of Ink","A planet that grows whenever I draw on it",194],
+  ["wind-house","A House on the Move","A walking house with six legs and wings",160],
+  ["mountain","Breathing Mountain","A mountain that breathes",114],
+  ["strange-orchard","The Bell Orchard","A tree with bells and orbiting moons when I tap it",214],
+  ["carrier","A Sky Village","A walking turtle with a tiny village and a windmill on its back",11,"give it wings and make it fly"]
+].map(([id,title,idea,seed,edit])=>({id,title,idea,seed,edit,strokes:[]}));
+const records=[...worlds,...cases,...studies].map(fixture=>{
   let scene=create(fixture.idea,fixture);
   if(fixture.edit)scene=create(fixture.edit,{prior:scene,seed:fixture.seed});
   if(!studio.isScene(scene))throw new Error("Invalid gallery scene "+fixture.id);

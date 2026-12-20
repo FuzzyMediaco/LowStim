@@ -146,7 +146,7 @@ app.whenReady().then(async ()=>{
           const state=studio.start(recipe); studio.press(state,{x:state.x,y:state.y});
           for(let i=0;i<120;i++)studio.step(state,1/60);
           await globalThis.LowStimAccount.putDraft({id:"desktop-smoke",title:recipe.name,recipe});
-          return studio.isScene(recipe) && state.altitude>35 && (await globalThis.LowStimAccount.getDraft())?.recipe.version===3;
+          return studio.isScene(recipe) && state.altitude>35 && (await globalThis.LowStimAccount.getDraft())?.recipe.version===4;
         })()`);
         if(!engine)throw Error("Shared scene and storage smoke check failed");
         const suffix=process.platform==="win32"?".exe":"";

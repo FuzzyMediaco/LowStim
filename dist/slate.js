@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const canvas = $("surface"), ctx = canvas.getContext("2d");
   const studioEngine = globalThis.LowStimStudio;
-  const engineFor = state => state?.recipe.version === 3 ? studioEngine : World;
+  const engineFor = state => state?.recipe.version >= 3 ? studioEngine : World;
   const film = document.createElement("canvas");
   film.width = World.W; film.height = World.H;
   const ink = film.getContext("2d");
@@ -12,6 +12,7 @@
   const input = $("idea"), popover = $("popover");
   const blankLabel = canvas.getAttribute("aria-label");
   let size, scene = null, record = null, lastPlanner = "", strokes = [], transition = null;
+  let turning = null, turnArmed = false;
   let drawing = null, touch = null, lastTap = null, anchor = null;
   let sketchTimer, holdTimer, feedbackTimer, transcriptTimer, frameId = 0, previousTime = 0;
   let generation = 0, busy = false, saved = false, saving = false, planController = null;
@@ -22,7 +23,20 @@
   const studio = createStudioMenu({
     device, current: () => scene, lastPlanner: () => lastPlanner,
     onNew: newSlate, onRefine: () => openChooser(center(), true), onOpenRecord: showSaved,
-    onSketch: mode => { sketchMode = mode; tools(null); feedback(mode === "handwriting" ? "Write across the slate, then pause." : "Draw where you want to add something.", null, 5500); },
+    onTurn: reset => {
+      if(!scene?.recipe.space) commitEdit(studioEngine.liftCopy(scene.recipe));
+      if(reset){ studioEngine.turnPage(scene,0); keepView(); }
+      else { turnArmed=true; feedback("Drag sideways to turn. Release to play.",null,6000); }
+    },
+    onReuse: donor => commitEdit(studioEngine.reuse(scene.recipe,donor)),
+    onSketch: mode => {
+      if ((mode==="surface" || mode==="trace") && !scene?.recipe.space) commitEdit(studioEngine.liftCopy(scene.recipe));
+      turnArmed=false; sketchMode=mode; tools(null);
+      feedback(({handwriting:"Write across the slate, then pause.", surface:"Draw directly on the object, then pause.",
+        trace:"Trace over a line to replace it, then pause."})[mode] || "Draw where you want to add something.",
+        {label:"Cancel",run:cancelSketch});
+      renderSoon();
+    },
     canUndo: () => Boolean(strokes.length || past.length),
     canRedo: () => Boolean(discardedStrokes.length || future.length),
     onUndo: () => undo(false), onRedo: () => undo(true),
@@ -134,7 +148,7 @@
     if (progress === 1) transition = null;
     if (scene) {
       const dt = previousTime ? Math.min(0.05, (time - previousTime) / 1000) : 0;
-      if (!busy && !studio.openNow && !document.hidden) {
+      if (!busy && !studio.openNow && !document.hidden && !turning && !turnArmed && !sketchMode) {
         const engine = engineFor(scene);
         engine.setReduced?.(scene,reducedMotion.matches);
         engine.step(scene, dt * (reducedMotion.matches && scene.recipe.activity === "animation" ? 0.45 : 1));
@@ -144,7 +158,16 @@
       if ($("sceneInstruction").textContent !== hint) $("sceneInstruction").textContent = hint;
       if ($("sceneGoal").textContent !== goal) $("sceneGoal").textContent = goal;
       $("sceneHint").hidden = busy || (!hint && !goal);
-      engineFor(scene).paint(ink, scene);
+      if(sketchMode==="trace"){
+        const a=scene.actor.spec;
+        ink.clearRect(0,0,film.width,film.height);
+        ink.strokeStyle="#363636";ink.lineWidth=1;
+        for(const line of a.shape.contours){
+          ink.beginPath();
+          for(const [x,y] of line)ink.lineTo(a.x+x*a.width/2,a.y+y*a.height/2);
+          ink.stroke();
+        }
+      }else engineFor(scene).paint(ink, scene);
       ctx.globalAlpha = progress;
       ctx.drawImage(film, size.x, size.y, size.w, size.h);
       ctx.globalAlpha = 1;
@@ -166,7 +189,8 @@
     }
     for (const stroke of strokes) drawLine(stroke);
     previousTime = time;
-    if (scene && !studio.openNow && !document.hidden && !busy && (!scene.quiet || scene.pointer || transition)) renderSoon();
+    if (scene && !studio.openNow && !document.hidden && !busy && !turning && !turnArmed && !sketchMode &&
+        (transition || scene.pointer || (scene.recipe.space ? !studioEngine.isResting(scene) : !scene.quiet))) renderSoon();
   }
   function renderSoon() { if (!frameId) frameId = requestAnimationFrame(paint); }
   function setSaveIcon() {
@@ -175,7 +199,31 @@
     $("save").querySelector("use").setAttribute("href", saved ? "#i-check" : "#i-save");
     $("save").disabled = saving || saved;
   }
+  function cancelSketch(){
+    clearTimeout(sketchTimer);sketchMode=null;turnArmed=false;strokes=[];discardedStrokes.length=0;feedback();renderSoon();
+  }
+  function commitEdit(recipe){
+    if(!recipe){feedback("That change didn’t fit. Try a smaller part or a shorter line.",null,4500);return false;}
+    const copy=record.recipe.version!==recipe.version;
+    const next=copy ? {id:crypto.randomUUID(),title:record.title+" · 3D",recipe} : {...record,recipe};
+    rememberState();showRecipe(recipe,next,false);return true;
+  }
+  function keepView(){
+    if(!scene?.recipe.space || scene.turn===record.recipe.space.turn){ renderSoon();return; }
+    rememberState(); record={...record,recipe:studioEngine.setView(scene)};
+    scene.recipe=record.recipe;saved=false;setSaveIcon();feedback();renderSoon();
+    accounts?.putDraft?.(record).catch(()=>{});
+  }
+  function finishTurn(cancel){
+    const old=turning; if(!old)return;
+    turning=null;turnArmed=false;
+    for(const id of old.pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+    if(cancel)studioEngine.turnPage(scene,old.angle);
+    keepView();
+  }
   function resetPointer() {
+    if(turning)finishTurn(true);
+    turnArmed=false;
     clearTimeout(holdTimer);
     if (touch?.playing && scene) engineFor(scene).cancel(scene);
     const old = touch;
@@ -274,20 +322,39 @@
   }
   canvas.addEventListener("contextmenu", e => e.preventDefault());
   canvas.addEventListener("pointerdown", e => {
-    if (e.button !== 0 || touch || busy || voiceSession || studio.openNow) return;
+    if (e.button !== 0 || busy || voiceSession || studio.openNow || turning) return;
+    if (scene?.recipe.space && !sketchMode && (turnArmed || e.shiftKey || touch && e.pointerType==="touch")) {
+      const pointers=new Map([[e.pointerId,e.clientX]]);
+      if(touch){
+        if(touch.playing){
+          studioEngine.cancel(scene);
+          if(touch.before) {
+            scene.drivers.active=touch.before.active;
+            scene.bodies.forEach((b,i)=>{ b.active=touch.before.awake[i]; });
+          }
+        }
+        pointers.set(touch.id,touch.origin.x);touch=null;clearTimeout(holdTimer);
+      }
+      canvas.setPointerCapture(e.pointerId);
+      turning={pointers,angle:scene.turn};transition=null;feedback();return;
+    }
+    if(touch)return;
     const at = point(e), wp = worldPoint(at);
     canvas.dataset.pointing = "yes";
     clearTimeout(sketchTimer); clearTimeout(holdTimer);
     const dismissing = !popover.hidden;
     if (dismissing) { input.blur(); tools(null); }
-    feedback();
+    if(!sketchMode)feedback();
     canvas.focus({preventScroll: true});
     touch = {id: e.pointerId, origin: at, moved: false, held: false, playing: Boolean(scene && !sketchMode && onWorld(wp)), dismissing};
     canvas.setPointerCapture(e.pointerId);
     if (touch.playing) {
       transition = null;
+      if(scene.recipe.space&&e.pointerType==="touch")touch.before={active:new Set(scene.drivers.active),awake:scene.bodies.map(b=>b.active)};
       pressScene(wp);
-    } else {
+      if(scene.recipe.space&&!scene.pointer&&!scene.drivers.contact)touch.playing=false;
+    }
+    if(!touch.playing) {
       holdTimer = setTimeout(() => {
         if (touch?.id !== e.pointerId || touch.moved) return;
         touch.held = true; openChooser(at);
@@ -295,6 +362,12 @@
     }
   });
   canvas.addEventListener("pointermove", e => {
+    if(turning?.pointers.has(e.pointerId)){
+      const delta=e.clientX-turning.pointers.get(e.pointerId);
+      turning.pointers.set(e.pointerId,e.clientX);
+      studioEngine.turnPage(scene,scene.turn+delta*360/Math.min(510,size.width)/turning.pointers.size);
+      renderSoon();return;
+    }
     if (touch?.id !== e.pointerId || touch.held) return;
     if (touch.playing) { engineFor(scene).move(scene, worldPoint(point(e))); renderSoon(); return; }
     if (scene && !sketchMode) return;
@@ -314,6 +387,7 @@
     renderSoon();
   });
   canvas.addEventListener("pointerup", e => {
+    if(turning?.pointers.has(e.pointerId)){finishTurn(false);return;}
     if (touch?.id !== e.pointerId) return;
     const at = point(e), old = touch;
     if (old.playing) { endTouch(); releaseScene(worldPoint(at)); return; }
@@ -330,6 +404,7 @@
     queueSketch();
   });
   function cancelTouch(e) {
+    if(turning?.pointers.has(e.pointerId)){finishTurn(true);return;}
     if (!touch || (e?.pointerId != null && e.pointerId !== touch.id)) return;
     resetPointer(); queueSketch();
   }
@@ -360,6 +435,12 @@
     const prior = scene?.recipe || null;
     if (!idea && !strokes.length) { openType(anchor || center()); return; }
     const points = strokes.map(line => line.map(([x, y]) => [x * size.width, y * size.height]));
+    if((sketchMode==="surface"||sketchMode==="trace")&&scene?.recipe.space&&points.length){
+      const paths=points.map(line=>line.map(([x,y])=>{const p=worldPoint({x,y});return [p.x,p.y];}));
+      const recipe=sketchMode==="surface"?studioEngine.drawSurface(scene,paths):studioEngine.redraw(scene.recipe,paths);
+      if(!recipe){strokes=[];feedback("Draw on the visible object, or undo a mark.",{label:"Cancel",run:cancelSketch});renderSoon();return;}
+      commitEdit(recipe);transition=null;return;
+    }
     let evidence, sketch = "";
     const mode = sketchMode === "handwriting" ? "handwriting" : "draw";
     const options = {level: studio.level, seed: Forge.newSeed()};
@@ -370,7 +451,7 @@
     feedback("Making your creation…", {label: "Cancel", run: () => {
       generation++; busy = false; stopPlan(); feedback(); $("sceneTools").hidden = !scene; renderSoon();
     }});
-    let plan = null, composition = null, failed = false;
+    let plan = null, composition = null, toolsPlan, failed = false;
     planController = new AbortController();
     const signal = planController.signal;
     const legacyPrior = studioEngine.isScene(prior) ? null : prior;
@@ -399,7 +480,13 @@
       if (generation !== id) return;
       const available = device ? device.hasModel() : (await models?.status())?.planner;
       if (generation !== id) return;
-      if (available && (!studioEngine.isScene(prior) || /^(?:new|replace|create another|make another)/i.test(idea))) {
+      const wantsParts = studioEngine.compound(idea.toLowerCase()) || /^(?:invent|surprise|imagine|give|add)\b/i.test(idea);
+      if (available && wantsParts && options.level!=="low") {
+        const req=studioEngine.toolRequest(idea,prior?.subject||sketch||"new drawing",prior?.space?.parts.map(p=>p.form));
+        const value=device?await callDevice(id,req.prompt,req.grammar):await models.plan(req.prompt,req.grammar,signal);
+        toolsPlan=studioEngine.readTools(typeof value==="string"?JSON.parse(value):value);
+        failed=!toolsPlan;
+      } else if (available && (!studioEngine.isScene(prior) || /^(?:new|replace|create another|make another)/i.test(idea))) {
         const prompt = Forge.modelPrompt(idea, sketch, legacyPrior, options), grammar = Forge.gbnf(idea, sketch, legacyPrior, options);
         const value = device ? await callDevice(id, prompt, grammar) : await models.plan(prompt, grammar, signal);
         const result = typeof value === "string" ? JSON.parse(value) : value;
@@ -417,15 +504,15 @@
     try {
       const legacy = Forge.recipe(idea, sketch, legacyPrior, {...options, plan});
       const recipe = studioEngine.compose({idea,sketch:evidence,prior,level:options.level,seed:options.seed,legacy,
-        planner:plan ? (models?.profile?.() === "extended" ? "qwen2.5-1.5b" : "qwen2.5-local") : "built-in-3",
-        concept:composition, sound:studio.sound});
-      const sameScene = prior?.version === 3 && recipe.seed === prior.seed;
+        planner:toolsPlan ? "qwen-workshop" : plan ? (models?.profile?.() === "extended" ? "qwen2.5-1.5b" : "qwen2.5-local") : "built-in-3",
+        concept:composition, tools:toolsPlan, sound:studio.sound});
+      const sameScene = prior?.version === recipe.version && recipe.seed === prior.seed;
       const key = sameScene && record ? record.id : (globalThis.crypto.randomUUID ? crypto.randomUUID() : "scene-" + Date.now().toString(36) + "-" + options.seed.toString(36));
       if (sameScene && JSON.stringify(recipe) === JSON.stringify(prior)) {
         busy = false; $("sceneTools").hidden = false;
         feedback("Describe an object or change to add to this scene.", null, 5000); renderSoon(); return;
       }
-      lastPlanner = plan ? "local Qwen" : "the built-in planner";
+      lastPlanner = toolsPlan ? "local Qwen workshop" : plan ? "local Qwen" : "the built-in planner";
       busy = false;
       rememberState();
       showRecipe(recipe, {id:key,title:sameScene && record ? record.title : recipe.name,recipe,...(sameScene && record?.revision !== undefined ? {revision:record.revision,localRevision:record.localRevision} : {})}, false);
@@ -533,6 +620,10 @@
   function keyboardDown(e) {
     if (e.target !== canvas && e.target !== document.body) return;
     if (busy || voiceSession || studio.openNow || e.ctrlKey || e.metaKey || e.altKey) return;
+    if(scene?.recipe.space && ["[","]","Home"].includes(e.key) && !sketchMode){
+      e.preventDefault();if(e.repeat)return;
+      studioEngine.turnPage(scene,e.key==="Home"?0:scene.turn+(e.key==="["?-45:45));keepView();return;
+    }
     if (scene && (e.key === " " || e.key.startsWith("Arrow"))) {
       e.preventDefault();
       if (activeKey && activeKey !== e.key) { releaseScene(keyboardPoint()); activeKey = null; }
@@ -555,6 +646,8 @@
       e.preventDefault(); undo(e.shiftKey || e.key.toLowerCase() === "y"); return;
     }
     if (e.key === "Escape" && !studio.openNow) {
+      if(turning){finishTurn(true);return;}
+      if(sketchMode||turnArmed){cancelSketch();return;}
       if (voiceSession) cancelVoice();
       else { input.blur(); tools(null); feedback(); }
       queueSketch(); return;

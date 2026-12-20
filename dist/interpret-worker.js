@@ -17,11 +17,20 @@
     }
   };
 
+  // src/engine/spatial.ts
+  var init_spatial = __esm({
+    "src/engine/spatial.ts"() {
+      "use strict";
+    }
+  });
+
   // src/engine/schema.ts
   var MAX_PATHS, MAX_POINTS;
   var init_schema = __esm({
     "src/engine/schema.ts"() {
       "use strict";
+      init_spatial();
+      init_spatial();
       MAX_PATHS = 10;
       MAX_POINTS = 192;
     }

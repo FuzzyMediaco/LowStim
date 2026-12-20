@@ -1,6 +1,6 @@
 @font-face {font-family:Pixelify;src:url("fonts/pixelify.ttf") format("truetype");font-display:swap;}
 * {box-sizing:border-box;}
-body {margin:0;color:#222;background:#fdfdfc radial-gradient(#e0e0de 1px,transparent 1px) 0 0/18px 18px;font:17px/1.45 sans-serif;}
+body {margin:0;color:#222;background:#fdfdfc radial-gradient(#e0e0de 1px,transparent 1px) 0 0/18px 18px;font:17px/1.45 Pixelify,monospace;}
 main {margin:0 auto;max-width:1080px;padding:38px 25px;}
 header,section {background:#fff;}
 header {padding:18px 0 25px;}
@@ -20,3 +20,5 @@ canvas {width:100%;height:auto;aspect-ratio:5/3;background:white;image-rendering
 .actions {display:flex;gap:8px;flex-wrap:wrap;}
 .actions button {width:auto;}
 @media(max-width:650px){main{padding:22px 12px}.grid{display:flex;flex-direction:column-reverse;}section{width:100%;}ul{width:100%;grid-template-columns:1fr 1fr;}}
+
+@media(min-width:651px){section{position:sticky;top:12px}ul{max-height:74vh;overflow-y:auto;overscroll-behavior:contain}}

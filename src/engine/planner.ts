@@ -1,10 +1,12 @@
+import {construct,compound} from "./workshop"
+import {freshSpace,prune} from "./spatial"
 import {ENGINE_VERSION, HEIGHT, MAX_OBJECTS, MAX_SCENE_BYTES, WIDTH, isScene, levels, mechanics, shapes, motions} from "./schema"
 import type {Control,Environment,Ink,LegacyScene,Level,Link,Mechanic,Motion,Node,Point,Recipe,Role,Scene,Shape,Stage} from "./schema"
 import {clamp,hash,pick,rng,round} from "./math"
 import type {Sketch,SketchObject} from "../input/sketch"
 
 type Concept = {label:string; shape:Shape; family?:string}
-type Intent = {idea:string; sketch?:Sketch; prior?:Recipe | null; level:Level; seed:number; legacy:LegacyScene; planner:string; concept?:unknown; sound?:boolean}
+type Intent = {idea:string; sketch?:Sketch; prior?:Recipe | null; level:Level; seed:number; legacy:LegacyScene; planner:string; concept?:unknown; tools?:unknown; sound?:boolean}
 type Position = "left" | "right" | "above" | "below" | "center"
 type ModelObject = {shape:Shape; role:"decoration"|"target"|"obstacle"; position:Position; motion?:Motion}
 type ModelComposition = {objects:ModelObject[]}
@@ -45,7 +47,7 @@ function interpretName(text:string): Concept | undefined {
   for (const [pattern,label,shape] of aliases) {
     const result = pattern.exec(text)
     if (result && (nearest === undefined || result.index < nearest.at)) {
-      const actual = label === "creature" && /dragon|alien/.test(result[0].toLowerCase()) ? result[0].toLowerCase().replace(/s$/,"") : label
+      const actual = label === "plant" && /tree/.test(result[0]) ? "tree" : label === "creature" && /dragon|alien/.test(result[0].toLowerCase()) ? result[0].toLowerCase().replace(/s$/,"") : label
       nearest = {at:result.index,item:{label:actual,shape}}
     }
   }
@@ -71,6 +73,7 @@ function seedsFor(text:string, actor: Concept): readonly Mechanic[] {
 
 function mechanicFor(text:string, actor:Concept, legacy:LegacyScene, previous:Scene|undefined, seed:number): Mechanic {
   const explicit: [RegExp,Mechanic][] = [
+    [/house.*(?:water ?wheel|mill)|(?:mill|water ?wheel).*house/,"drift"],
     [/physics|playground|sandbox|experiment with gravity/,"sandbox"],
     [/launch|liftoff|lift.?off|blast.?off|thrust|(?:rocket|spacecraft).{0,22}(?:flight|higher|fly)/,"launch"],
     [/assemble|put .{0,18} together|jigsaw|fit .{0,14}pieces|puzzle/,"assemble"],
@@ -91,6 +94,7 @@ function mechanicFor(text:string, actor:Concept, legacy:LegacyScene, previous:Sc
     explicit.find(([pattern])=>pattern.test(text))?.[1]
   if (requested) return requested
   if (previous) return previous.mechanic
+  if(compound(text)&&!["machine","rocket","boat","fish"].includes(actor.shape))return "drift"
   if (actor.shape==="machine") return "machine"
   if (actor.shape==="fish") return "swim"
   if (/\b(?:quiet|peaceful|still|picture|calm)\b/.test(text)) return actor.shape==="boat" ? "sail" : "drift"
@@ -113,6 +117,8 @@ function settingFor(text:string, actor:Concept, mechanic:Mechanic, legacy:Legacy
   if (mechanic==="machine"||mechanic==="sandbox"||mechanic==="assemble") return "workshop"
   if (/sky|clouds/.test(text)||mechanic==="flock") return "sky"
   if (prior) return prior.environment
+  if (/turtle|tortoise/.test(actor.label))return "ocean"
+  if(compound(text))return "paper"
   if (actor.shape==="house") return "garden"
   if (["ocean","underwater","space","sky","road","forest","garden","mountains","room"].includes(legacy.setting)) return legacy.setting as Environment
   return "paper"
@@ -346,7 +352,7 @@ function buildInitial(intent:Intent, actor:Concept, detail:SketchObject|undefine
   const environment=settingFor(text,actor,kind,intent.legacy)
   const first=makeNode("actor",actor,"actor",[134+random()*44,environment==="ocean"?111:actor.shape==="house"?115:92+random()*18],intent.seed,detail)
   const scene:Scene={
-    version:3,engine:ENGINE_VERSION,seed:intent.seed>>>0,subject:actor.label,
+    version:4,engine:ENGINE_VERSION,space:freshSpace(),seed:intent.seed>>>0,subject:actor.label,
     name:"",activity:intent.level!=="low"&&gameKinds.has(kind)?"game":"animation",
     mechanic:intent.level==="low"?"still":kind,level:intent.level,environment,
     camera:kind==="launch"?"follow":/overhead|top.down|bird.s.eye/.test(text)?"overhead":"side",sound:intent.sound&&/sound|chime|audio/.test(text)?"soft":"silent",
@@ -450,6 +456,7 @@ export function applyCommands(prior:Scene, commands:EditCommand[]):Scene {
         if(node){node.motion=[motion(command.kind,clamp(command.rate,.05,6),.85),...node.motion.filter(m=>m.kind!==command.kind)].slice(0,4);node.awake=true}
     }
   }
+  if(scene.space)prune(scene.space,scene.nodes.map(n=>n.id))
   return isScene(scene)?scene:prior
 }
 
@@ -490,7 +497,7 @@ function edit(prior:Scene,text:string,intent:Intent) {
   if (/turn.*(?:game|playable)|let.*(?:play|steer)|make.*(?:a game|playable)|(?:try|switch to).*(?:collect|explore|dodge|sail|swim)|\b(?:launch|steer|swim|assemble|dodge|race|fly)\b/.test(text)&&!commands.some(c=>c.type==="power")) {
     const desired=mechanicFor(text,concept(actor.label),intent.legacy,undefined, intent.seed)
     if(modified.mechanic!==desired && intent.level!=="low"){
-      modified.mechanic=gameKinds.has(desired)?desired:"explore";modified.activity="game";modified.level=intent.level
+      modified.mechanic=desired;modified.activity=gameKinds.has(desired)?"game":"animation";modified.level=intent.level
       // Keep existing objects and their transforms. Add the new objective objects in free slots.
       const p:Point=[primary.x,primary.y]
       const before=new Set(modified.nodes.map(n=>n.id))
@@ -593,7 +600,7 @@ export function compose(intent:Intent):Scene {
   const cue=intent.sketch?.annotations?.find(label=>label.object!==undefined&&/^(FLY|SWIM|FLAP|RACE|JUMP|BUILD|PLAY)$/.test(label.text))?.text
   const text=(intent.idea.trim()||intent.sketch?.handwriting||cue||"").toLowerCase().slice(0,240)
   if(isScene(intent.prior)&&!/^(?:make|create|start) (?:a )?(?:new|another)|^new\b|^replace\b/.test(text))
-    return edit(intent.prior,text,intent)
+    return construct(edit(intent.prior,text,intent),text,intent.tools,true)
   const stripped=text.replace(/^(?:(?:please )?(?:make|create|build|show me|draw|animate)\s+)(?:an? |the |me )?/,"")
   const explicit=interpretName(stripped.split(/\b(?:next to|beside|near|with|under|among|around|between|through|past|then)\b/)[0]??"")
   const objects=intent.sketch?.objects??[]
@@ -615,7 +622,7 @@ export function compose(intent:Intent):Scene {
   const edits:EditCommand[]=[]
   for(const [index,part] of extensions.entries()){
     const item=interpretName(part)
-    if(!item || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
+    if(!item || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
     const position=place(part)!=="right"?place(part):index%2===0?"right":"left"
     if(item.shape==="wing"||item.shape==="wheel") edits.push({type:"add",label:item.label,position,attached:true})
     else if(!scene.nodes.some(node=>node.label===item.label&&node.role==="actor")) {
@@ -646,7 +653,7 @@ export function compose(intent:Intent):Scene {
     if(!isScene(fallback))throw new Error("The scene ran out of space. Try a shorter idea.")
     return fallback
   }
-  return result
+  return construct(result,text,intent.tools,false)
 }
 
 export function remember(scene:Scene) {

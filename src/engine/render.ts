@@ -1,3 +1,4 @@
+import {paintSolids} from "./paper3d"
 import {HEIGHT,WIDTH} from "./schema"
 import type {Point} from "./schema"
 import {hash} from "./math"
@@ -218,7 +219,10 @@ export function paint(c:CanvasRenderingContext2D,s:Simulation) {
     const start=pose(s,a),end=pose(s,b)
     stroke(c,[start,[(start[0]+end[0])/2,(start[1]+end[1])/2+7],end],GRAY)
   }
-  for(const b of [...s.bodies].sort((a,b)=>a.spec.layer-b.spec.layer)){
+  if(s.recipe.space){
+    for(const b of s.bodies)if(b.spec.socket&&!b.placed)drawBody(c,s,b,b.spec.socket,true)
+  }
+  if(!paintSolids(c,s))for(const b of [...s.bodies].sort((a,b)=>a.spec.layer-b.spec.layer)){
     if(b.reached&&b.spec.role==="target"&&b.spec.shape.kind!=="ring") {
       rings(c,b.x,b.y,5,5,GRAY)
       continue
