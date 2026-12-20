@@ -1,6 +1,6 @@
 # LowStim studio architecture
 
-`src/engine/schema.ts` defines the version 3 scene language. Browser and Worker bundles use the same runtime validator. The portable file wrapper has format version 1 and can also carry earlier scene recipes. The generated [JSON schema](../../offline/project.schema.json) describes the wire format. Runtime validation also checks referenced object identifiers, mount cycles, aggregate contour and byte limits, and finite numbers.
+`src/engine/schema.ts` defines the version 3 and 4 scene languages. See [the spatial engine](spatial-studio.md) for version 4 controls, model operations, geometry and limits. Browser and Worker bundles use the same runtime validator. The portable file wrapper has format version 1 and can also carry earlier scene recipes. The generated [JSON schema](../../offline/project.schema.json) describes the wire format. Runtime validation also checks referenced object identifiers, mount cycles, aggregate contour and byte limits, and finite numbers.
 
 | Boundary | Implementation |
 | --- | --- |
@@ -17,11 +17,11 @@
 
 ## Compatibility and determinism
 
-Version 1 and 2 recipes still replay through the historical engine and catalog. Editing an older creation makes a version 3 draft. This keeps the older saved recipe available. Version 3 recipes save initial geometry, behavior, relationships, objectives, source versions, and seed. Playback progress is session state. The same recipe and timed inputs produce the same logical state. Scene edits keep existing object IDs and use a new revision. Export captures a recipe, so its replay needs neither a model nor the original inputs.
+Version 1 and 2 recipes still replay through the historical engine and catalog. Editing an older creation makes a version 4 copy. This keeps the older saved recipe available. Version 3 and 4 recipes save initial geometry, behavior, relationships, objectives, source versions, and seed. Playback progress is session state. The same recipe and timed inputs produce the same logical state. Scene edits keep existing object IDs and use a new revision. Export captures a recipe, so its replay needs neither a model nor the original inputs.
 
 The scene language supports up to 24 objects, 24 links and five stages. Contours use a bounded number of normalized points. Unknown shapes, oversize files, nonfinite values, inconsistent IDs and cyclic mounts are rejected. Supported signals and motions operate only on scene state. View rendering and executable model dependencies are app code.
 
-New drawn scenes keep a shared scale when their mechanics permit it, so objects that overlap in the input can overlap on the slate. Authored courses keep the drawn shores as fixed obstacles and place generated markers on available water. Drawn edits store their contour geometry in compatible version 3 fields. Existing scenes keep their original renderer behavior. Drawing captions and arrow candidate positions are transient interpreter evidence. Only the resolved creation is available for explicit cloud sync. [Sketch release gates and evaluation](../../offline/evaluation/sketch-intent-gates.md)
+New drawn scenes keep a shared scale when their mechanics permit it, so objects that overlap in the input can overlap on the slate. Authored courses keep the drawn shores as fixed obstacles and place generated markers on available water. Drawn edits store their contour geometry in fields shared by versions 3 and 4. Existing scenes keep their original renderer behavior. Drawing captions and arrow candidate positions are transient interpreter evidence. Only the resolved creation is available for explicit cloud sync. [Sketch release gates and evaluation](../../offline/evaluation/sketch-intent-gates.md)
 
 ## Decisions from the audit
 

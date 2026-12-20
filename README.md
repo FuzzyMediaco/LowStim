@@ -2,6 +2,10 @@
 
 LowStim is a quiet, monochrome creative canvas. Draw on the paper, type an idea, or ask for the microphone. A drawing can become a moving object, a small simulation, or a game. [Open LowStim](https://lowstim.fuzzymedia.workers.dev/) · [Play the examples](https://lowstim.fuzzymedia.workers.dev/gallery.html)
 
+**0.5.0 candidate** · [How to turn a drawing, mark the back and reuse it](docs/architecture/spatial-studio.md) · [Before and after, measurements and open gates](offline/evaluation/spatial/README.md). The production links on this page still point to the released 0.4.1 app. Keep exports of version 4 creations for a compatible build.
+
+![A walking village generated from a turtle and a windmill](offline/evaluation/spatial/candidate.png)
+
 ## Use the slate
 
 - Draw and pause to make a scene. Double-tap or hold the blank paper to reveal the microphone, keyboard, and menu. On a keyboard, type directly or press Enter for the tools.
@@ -31,15 +35,15 @@ Cloud synchronization uses revisions and preserves concurrent edits in a separat
 
 ## Development
 
-Use Node 24 and Python 3.11 or later. Native desktop releases additionally need Go and the tools listed in the packaging documentation.
+Use Node 24 and Python 3.11 or later. The guest preview listens on port 3000 on all interfaces. Run it on a private development network. It has no account binding. Model downloads need the staged files in the release instructions. Native desktop releases additionally need Go and the tools listed in the packaging documentation.
 
 ```sh
 npm ci
 npm run check
 python3 tools/build-offline.py
-python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
+node tools/preview.mjs 3000
 ```
 
-`src/` holds strict TypeScript for scene contracts, planning, geometry, simulation, sketch interpretation, model transfer, and persistence. `dist/` contains the browser assets and generated bundles consumed by the web, Go, Android and Electron. Regenerate the bundles after editing TypeScript. The JavaScript slate is the common interaction shell. The original catalog renderer still opens version 1 and 2 creations. New creations use the version 3 scene format.
+`src/` holds strict TypeScript for scene contracts, planning, geometry, simulation, sketch interpretation, model transfer, and persistence. `dist/` contains the browser assets and generated bundles consumed by the web, Go, Android and Electron. Regenerate the bundles after editing TypeScript. The JavaScript slate is the common interaction shell. The original catalog renderer still opens version 1 and 2 creations. The 0.5 candidate replays version 3 and creates version 4 scenes.
 
 [Architecture and contracts](docs/architecture/studio.md) · [Model and performance evaluation](offline/evaluation/README.md) · [Release and rollback](docs/release.md) · [Project format](offline/project.schema.json)
