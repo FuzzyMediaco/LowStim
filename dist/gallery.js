@@ -13,11 +13,14 @@
     if($("playHint").textContent!==hint)$("playHint").textContent=hint;
     frame=0;if(!studio.isResting(state))wake();
   }
+  reduced.addEventListener("change",()=>wake());
   function wake(){if(!frame&&!document.hidden)frame=requestAnimationFrame(paint)}
   document.addEventListener("visibilitychange",()=>{previous=0;wake()});
   function choose(item) {
     selected=item;state=studio.start(item.scene,reduced.matches);previous=0;
     $("title").textContent=item.title;
+    const fixed=state.recipe.camera==="overhead"||state.mechanic==="assemble"&&state.actor.spec.shape.contours;
+    for(const id of ["left","right","front"])$(id).hidden=Boolean(fixed);
     $("input").textContent=[item.idea || item.description,item.idea && item.description].filter(Boolean).join(" · ");
     canvas.setAttribute("aria-label",item.title+" interactive scene");
     for(const button of $("examples").querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.id===item.id));
@@ -41,6 +44,13 @@
   for(const [name,by] of [["left",-45],["right",45],["front",0]])$(name).onclick=()=>{
     if(!state)return;
     studio.turnPage(state,by?state.turn+by:0);wake();
+  };
+  $("play").onclick=()=>{
+    if(!selected)return;
+    try {
+      sessionStorage.setItem("lowstim.example",JSON.stringify({format:"lowstim",version:1,title:selected.title,scene:studio.setView(state)}));
+      location.assign("./#play");
+    }catch{$("playHint").textContent="Export this creation and import it from Saved."}
   };
   $("restart").onclick=()=>{if(selected)choose(selected);};
   $("export").onclick=()=>{

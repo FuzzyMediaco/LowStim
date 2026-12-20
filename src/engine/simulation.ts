@@ -1,3 +1,4 @@
+import {course,onShore} from "./trails"
 import {drivers,owner,runRules,toggle} from "./behavior"
 import type {Drivers} from "./behavior"
 import {HEIGHT,WIDTH,levels} from "./schema"
@@ -97,7 +98,7 @@ export function press(s:Simulation,point:{x:number;y:number}) {
   if(s.expired)Object.assign(s,start(s.recipe,s.reduced))
   const actor=s.actor
   const d=s.drivers
-  const id=d.pick?.(Math.floor(point.y)*WIDTH+Math.floor(point.x))
+  const id=point.x>=0&&point.x<WIDTH&&point.y>=0&&point.y<HEIGHT?d.pick?.(Math.floor(point.y)*WIDTH+Math.floor(point.x)):undefined
   let picked=id?s.byId.get(owner(d,id)):undefined
   if(picked?.placed||picked?.reached||!picked?.spec.controls.length)picked=undefined
   picked??=hitTest(s,p)
@@ -106,7 +107,7 @@ export function press(s:Simulation,point:{x:number;y:number}) {
     if(id!==picked?.spec.id)toggle(d,id)
     if(d.parent.has(id)&&owner(d,id)!==picked?.spec.id)toggle(d,owner(d,id))
   }
-  if(!picked&&actor.spec.controls.includes("steer"))picked=actor
+  if(!picked&&actor.spec.controls.includes("steer")&&!id)picked=actor
   if(!picked)return
   if(!s.quiet)toggle(d,picked.spec.id)
   const current=picked.spec.controls
@@ -153,6 +154,7 @@ export function release(s:Simulation,point:{x:number;y:number}) {
   if(body?.spec.controls.includes("steer")&&!s.pointer.moved)s.target=[point.x,point.y]
   const edit = body && s.pointer.moved && body.spec.controls.includes("drag") && body.spec.body.type==="fixed" &&
     s.recipe.activity==="animation" ? {id:body.spec.id,to:at(body)} : undefined
+  if(s.recipe.space&&s.thrust&&s.altitude<.3&&s.flightSpeed<14)s.flightSpeed=16
   s.pointer=undefined
   s.thrust=false
   return edit
@@ -207,16 +209,30 @@ export function pose(s:Simulation,b:Body):Point {
 }
 
 function sail(s:Simulation, b:Body,d:number) {
-  const target=s.target
-  if(!target||!b.spec.controls.includes("steer"))return
+  const route=course(s,b),target=s.target??route
+  if(!target||(!route&&!b.spec.controls.includes("steer")))return
+  if(route)s.started=true
   const dx=target[0]-b.x,dy=target[1]-b.y,gap=Math.hypot(dx,dy)
   if(gap<2){s.target=undefined;return}
-  const speed=(s.recipe.mechanic==="race"?67:45)+s.intensity*5
+  if(s.recipe.space&&s.target&&(target[0]<9||target[0]>311||target[1]<12||target[1]>174))s.target=[clamp(target[0],9,311),clamp(target[1],12,174)]
+  const speed=route?24:(s.recipe.mechanic==="race"?67:45)+s.intensity*5
   const travel=Math.min(speed*d,gap), proposed:Point=[clamp(b.x+travel*dx/gap,9,311),clamp(b.y+travel*dy/gap,12,174)]
   if (s.recipe.camera==="overhead" && s.recipe.mechanic!=="jump") b.angle=Math.atan2(dy,dx)+Math.PI/2
-  const block=s.bodies.find(other=>other.spec.role==="obstacle"&&
-    Math.hypot((proposed[0]-other.x)/(other.spec.width*.45+b.spec.width*.26),(proposed[1]-other.y)/(other.spec.height*.45+b.spec.height*.26))<1)
+  const blocked=(p:Point)=>s.bodies.find(other=>other.spec.role==="obstacle"&&
+    (s.recipe.space&&other.spec.shape.kind==="island"&&other.spec.shape.contours?
+      onShore(p,other,Math.min(b.spec.width,b.spec.height)*.26):
+    Math.hypot((p[0]-other.x)/(other.spec.width*.45+b.spec.width*.26),(p[1]-other.y)/(other.spec.height*.45+b.spec.height*.26))<1))
+  const block=blocked(proposed)
   if(block){
+    // In a concave inlet the direction away from the island's centroid can
+    // point into land. Keep the last clear point, sliding along a clear axis.
+    if(s.recipe.space&&block.spec.shape.kind==="island"&&block.spec.shape.contours){
+      if(proposed[0]!==b.x&&!blocked([proposed[0],b.y]))b.x=proposed[0]
+      else if(proposed[1]!==b.y&&!blocked([b.x,proposed[1]]))b.y=proposed[1]
+      else s.target=undefined
+      if(!b.hit){b.hit=.32;feedback(s,b.x,b.y)}
+      return
+    }
     const dx=proposed[0]-block.x,dy=proposed[1]-block.y
     const delta=Math.max(.1,Math.hypot(dx,dy))
     b.x=clamp(b.x+dx/delta*d*20,9,311);b.y=clamp(b.y+dy/delta*d*16,12,174)
@@ -351,6 +367,7 @@ export function hint(s:Simulation) {
     explore:"Move through the scene to find the markers"
   }
   if(s.recipe.space&&!s.quiet&&!s.complete&&!feedback[s.mechanic]){
+    if(s.drivers.links.some(d=>d.rule.when==="ink"))return "Draw on a surface to make it grow"
     if(s.drivers.links.some(d=>d.rule.when==="tap"))return "Tap to start or reverse"
     if(s.drivers.links.some(d=>d.rule.when==="hold"))return "Hold to bring it to life"
     if(s.actor.spec.controls.includes("steer"))return "Drag to guide"

@@ -170,6 +170,7 @@ function report(name){console.log("PASS",name)}
     assert.ok(p95<150,`Sketch worker exceeded its p95 budget: ${p95} ms`);
     report(`mixed strokes and text drive a sketched harbor, worker p95 ${p95.toFixed(1)} ms`);
 
+    const priorDraft=await page.evaluate(async()=>(await LowStimAccount.getDraft())?.id);
     await page.goto(origin+"/gallery.html"); await find(page,'[data-id="clockwork"]').click();
     assert.equal(await find(page,"#title").innerText(),"Clockwork");
     const canvas=await find(page,"#stage").boundingBox();
@@ -179,7 +180,14 @@ function report(name){console.log("PASS",name)}
     const download=page.waitForEvent("download");await find(page,"#export").click();
     assert.equal((await download).suggestedFilename(),"clockwork.lowstim");
     assert.deepEqual([...errors,...creator.errors,...mirror.errors],[]);
-    report("interactive gallery, moving machine, valid portable download");
+    await find(page,'[data-id="walking-village"]').click();
+    await find(page,"#right").click();await find(page,"#play").click();
+    await find(page,"#save").waitFor({state:"visible"});
+    assert.match(await find(page,"#surface").getAttribute("aria-label"),/Wandering Village/);
+    assert.equal(await page.evaluate(async()=>(await LowStimAccount.getDraft())?.id),priorDraft);
+    await save(page);
+    assert.ok((await getSaved(page)).some(item=>item.title==="The Wandering Village"&&item.recipe.space.turn!==0));
+    report("interactive gallery, moving machine, portable download and editable copy without overwriting a draft");
 
     await require("./spatial-browser.cjs")({open,idea,save,draw,report});
     if(process.env.LOWSTIM_BASELINE_DIST){
@@ -223,7 +231,7 @@ function report(name){console.log("PASS",name)}
           throw new Error(`Cached gallery failed at ${route}: ${await find(after,"#playHint").textContent()}`,{cause:error});
         });
       }
-      report("0.4.0 service worker upgraded and kept the saved creation and both galleries offline");
+      report("Previous service worker upgraded and kept the saved creation and both galleries offline");
       await upgrading.close();
     }
   } finally {await browser.close();await fixture.stop();}

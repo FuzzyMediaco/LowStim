@@ -8,7 +8,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const {chromium} = require("playwright");
-const root = path.resolve(__dirname, "../dist");
+const root = process.env.LOWSTIM_TEST_DIST ? path.resolve(process.env.LOWSTIM_TEST_DIST) : path.resolve(__dirname, "../dist");
 const [planner, speech, wav, extended] = process.argv.slice(2).map(name => path.resolve(name));
 if (!planner || !speech || !wav) throw new Error("Pass the official Qwen GGUF, Whisper BIN and JFK sample WAV.");
 const packs = new Map([
@@ -91,16 +91,32 @@ async function test() {
       const {validation}=require("../offline/tuning/workshop.cjs");
       const samples=[];
       for(const {idea,base,target} of validation) {
-        const v=await page.evaluate(async({idea,base})=>{
-          const start=performance.now(),api=LowStimStudio,req=api.toolRequest(idea,base);
+        const v=await page.evaluate(async({idea,base,guided})=>{
+          const start=performance.now(),api=LowStimStudio,req=api.toolRequest(idea,base,[],guided);
           const output=api.readTools(JSON.parse(await LowStimModels.plan(req.prompt,req.grammar)));
           return {output,ms:Math.round(performance.now()-start)};
-        },{idea,base});
+        },{idea,base,guided:!process.env.LOWSTIM_UNGUIDED});
         const correct=target.filter(t=>v.output?.some(obj=>obj.form===t.form&&obj.do===t.do&&obj.when===t.when)).length;
         samples.push({idea,target,...v,correct});
         console.log("Validation",JSON.stringify(samples.at(-1)));
         fs.writeFileSync(process.env.LOWSTIM_EVAL,JSON.stringify(samples,null,2)+"\n");
       }
+    }
+    if(process.env.LOWSTIM_LEGACY_EVAL){
+      const rows=fs.readFileSync(path.join(__dirname,"../offline/training-examples.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+      const logs=[];
+      for(const [i,row] of rows.entries()){
+        const r=await page.evaluate(async({text,seed})=>{
+          const opts={seed,level:"max"},start=performance.now();
+          try{
+            const tool=JSON.parse(await LowStimModels.plan(Forge.modelPrompt(text,"",null,opts),Forge.gbnf(text,"",null,opts)));
+            return {tool,valid:Forge.validPlan(tool),ms:Math.round(performance.now()-start)};
+          }catch{return {valid:false,ms:Math.round(performance.now()-start)}}
+        },{text:row.held_out_input,seed:i+100});
+        logs.push({input:row.held_out_input,expected:row.tool,...r});
+        fs.writeFileSync(process.env.LOWSTIM_LEGACY_EVAL,JSON.stringify(logs,null,2)+"\n");
+      }
+      console.log("Original planner calls",logs.filter(l=>l.valid).length,"/",logs.length);
     }
     if(extended) {
       await page.evaluate(()=>LowStimModels.select("extended"));

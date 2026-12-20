@@ -114,3 +114,68 @@ test("Low stays still, reduced motion suppresses loops and idle rockets sleep",(
   studio.press(launch,pt(launch));tick(launch,20);
   assert.equal(studio.isResting(launch),false);
 });
+test("a drawn arrow drives a different drawing, including the roof and its garden",()=>{
+  const {strokes}=cases.find(t=>t.id==="split-arrow");
+  const a=create("a waterwheel turning to open the roof of my house with a greenhouse",{strokes});
+  const s=studio.start(a),motor=s.bodies.find(b=>b.spec.shape.kind==="wheel");
+  assert.ok(motor.spec.shape.contours && s.actor.spec.shape.contours);
+  assert.notEqual(motor.spec.id,s.actor.spec.id);
+  const toggle=()=>{const p={x:motor.x,y:motor.y};studio.press(s,p);studio.release(s,p);tick(s,140)};
+  tick(s);
+  assert.equal(motion(s,"open").amount,0);
+  toggle();assert.ok(motion(s,"spin").phase>0);
+  assert.ok(motion(s,"open").amount>.98&&motion(s,"grow").amount>.98);
+  toggle();assert.ok(motion(s,"open").amount<.02&&motion(s,"grow").amount<.02);
+  const other=create("A house beside a tree, when I tap the house, the tree grows");
+  const tree=other.nodes.find(n=>n.label==="tree");
+  assert.ok(other.space.rules.some(r=>r.source===other.actor&&r.target===tree.id&&r.do==="grow"&&r.when==="tap"));
+});
+test("currents follow a pen path, yield to touch and reject excessive or malformed paths",()=>{
+  const a=create("a boat sailing on the ocean"),b=a.nodes.find(n=>n.id===a.actor);
+  const route=[[b.x,b.y],[b.x+14,b.y-8],[b.x+20,b.y-18],[b.x+50,b.y-18]];
+  const c=studio.addTrail(a,[route]);
+  assert.ok(studio.isScene(c)&&!a.space.trails);
+  const s=studio.start(c);tick(s,240);
+  assert.ok(s.actor.x>b.x+44&&s.actor.y<b.y-14);
+  const p=pt(s);studio.press(s,p);studio.move(s,{x:p.x-39,y:p.y+35});
+  tick(s,30);assert.ok(s.actor.x<p.x-35);studio.release(s,{x:p.x-39,y:p.y+35});
+  assert.equal(studio.addTrail(create("a quiet boat",{level:"low"}),[route]),undefined);
+  for(const paths of [Array(5).fill(route),[route.slice(0,1)],[[[0,0],[1,NaN]]],[Array(49).fill([2,2])]]){
+    const invalid=clone(c);invalid.space.trails=paths;
+    assert.equal(studio.isScene(invalid),false);
+  }
+});
+test("a hand-shaped inlet admits the boat, while drawn land blocks it",()=>{
+  const harbor=cases.find(t=>t.id==="drawn-harbor");
+  const scene=clone(create(harbor.idea,harbor));
+  const island=scene.nodes.find(n=>n.role==="obstacle");
+  const actor=scene.nodes.find(n=>n.id===scene.actor);
+  for(const n of scene.nodes)if(n.role==="obstacle"&&n!==island){n.x=30;n.y=30}
+  Object.assign(island,{width:90,height:70,x:160,y:98});
+  island.shape.contours=[[[-1,-1],[1,-1],[1,1],[.47,1],[.47,-.49],[-.47,-.49],[-.47,1],[-1,1],[-1,-1]]];
+  Object.assign(actor,{x:160,y:157,width:16,height:14});
+  assert.ok(studio.isScene(scene));
+  const s=studio.start(scene);
+  studio.press(s,pt(s));studio.release(s,{x:160,y:98});tick(s,120);
+  assert.ok(s.y<102);
+  studio.press(s,pt(s));studio.release(s,{x:232,y:98});tick(s,120);
+  assert.ok(s.x<182);
+});
+test("a launch becomes a four-piece ink puzzle and can launch again with no stale sockets or gravity",()=>{
+  const sample=cases.find(t=>t.id==="sideways-three-fins");
+  const launch=create(sample.idea,sample);
+  const puzzle=create("turn this into a puzzle",{prior:launch});
+  assert.equal(puzzle.mechanic,"assemble");
+  const s=studio.start(puzzle);
+  const pieces=s.bodies.filter(b=>b.spec.socket);
+  assert.equal(pieces.length,4);assert.equal(s.bodies.length,5);
+  for(const b of pieces) {
+    const p={x:b.spec.socket[0],y:b.spec.socket[1]};
+    studio.press(s,{x:b.x,y:b.y});studio.move(s,p);studio.release(s,p);tick(s,4);
+    assert.equal(b.placed,true);
+  }
+  assert.equal(s.complete,true);
+  const again=create("launch the rocket",{prior:puzzle});
+  assert.equal(again.mechanic,"launch");assert.equal(again.nodes.some(n=>n.socket),false);
+  assert.deepEqual(clone(again.nodes[0].shape.contours),clone(launch.nodes[0].shape.contours));
+});

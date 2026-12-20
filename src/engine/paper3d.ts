@@ -9,7 +9,7 @@ import {Mesh,solid,partMesh} from "./solids"
 import {motionFor,neutral} from "./behavior"
 
 type Basis={x:Vec;y:Vec;z:Vec}
-type Frame=Basis&{id:string;o:Vec;w:number;h:number;d:number}
+type Frame=Basis&{flex?:{swim:boolean;phase:number};id:string;o:Vec;w:number;h:number;d:number}
 const axes:Basis={x:[1,0,0],y:[0,1,0],z:[0,0,1]}
 const vec=(a:Vec,b:Vec,u:number,v:number):Vec=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v,a[2]*u+b[2]*v]
 const dot=(a:Vec,b:Vec)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
@@ -19,7 +19,14 @@ function orient(parent:Basis,yaw:number,roll:number,pitch=0):Basis{
   const i=vec(parent.x,k,a,-b)
   return {x:vec(i,j,c,d),y:vec(i,j,-d,c),z:vec(parent.x,k,b,a)}
 }
+function flexY(m:Frame,x:number){
+  return !m.flex||m.flex.swim?0:Math.max(0,Math.abs(x)-.205)*m.h*.58*Math.sin(m.flex.phase)
+}
+function flexZ(m:Frame,x:number){
+  return !m.flex||!m.flex.swim?0:Math.pow(Math.max(.0,.16-x),2)*m.d*.67*Math.sin(m.flex.phase+x*4)
+}
 function project(m:Frame,x:number,y:number,z:number):Vec{
+  y+=flexY(m,x)/m.h;z+=flexZ(m,x)/m.d
   return [m.o[0]+m.x[0]*x*m.w+m.y[0]*y*m.h+m.z[0]*z*m.d,
           m.o[1]+m.x[1]*x*m.w+m.y[1]*y*m.h+m.z[1]*z*m.d,
           m.o[2]+m.x[2]*x*m.w+m.y[2]*y*m.h+m.z[2]*z*m.d]
@@ -43,14 +50,18 @@ class Paper {
   clear(){
     this.depth.fill(-Infinity);this.tone.fill(0);this.owners.fill(0);this.frames.clear();this.names.length=0
   }
-  draw(mesh:Mesh,m:Frame,ghost=false){
+  draw(mesh:Mesh,m:Frame,ghost=false,bend?:{swim:boolean;phase:number},clip?:[number,number,number,number]){
+    // Flex the actual spine and pen-drawn appendages in local coordinates.
+    // Surface ink uses the same deformation in both directions.
+    m.flex=bend
     if(!mesh.xyz.length)return
     if(this.projected.length<mesh.xyz.length)this.projected=new Float32Array(mesh.xyz.length)
     const v=this.projected,src=mesh.xyz,ids=mesh.faces
+    const [left,topEdge,right,bottom]=clip??[0,0,WIDTH-1,HEIGHT-1]
     this.frames.set(m.id,m)
     const id=this.names.push(m.id)
     for(let i=0;i<src.length;i+=3){
-      const x=src[i]!*m.w,y=src[i+1]!*m.h,z=src[i+2]!*m.d
+      const x=src[i]!*m.w, y=src[i+1]!*m.h+flexY(m,src[i]!), z=src[i+2]!*m.d+flexZ(m,src[i]!)
       v[i]=m.o[0]+m.x[0]*x+m.y[0]*y+m.z[0]*z
       v[i+1]=m.o[1]+m.x[1]*x+m.y[1]*y+m.z[1]*z
       v[i+2]=m.o[2]+m.x[2]*x+m.y[2]*y+m.z[2]*z
@@ -61,16 +72,16 @@ class Paper {
       const bx=v[b]!-x,by=v[b+1]!-y,bz=v[b+2]!-z,cx=v[c]!-x,cy=v[c+1]!-y,cz=v[c+2]!-z
       const det=bx*cy-by*cx
       if(Math.abs(det)<.002)continue
-      const l=Math.max(0,Math.ceil(x+Math.min(0,bx,cx)-.5)),r=Math.min(WIDTH-1,Math.floor(x+Math.max(0,bx,cx)-.5))
-      const top=Math.max(0,Math.ceil(y+Math.min(0,by,cy)-.5)),bottom=Math.min(HEIGHT-1,Math.floor(y+Math.max(0,by,cy)-.5))
-      if(l>r||top>bottom)continue
+      const l=Math.max(left,Math.ceil(x+Math.min(0,bx,cx)-.5)),r=Math.min(right,Math.floor(x+Math.max(0,bx,cx)-.5))
+      const top=Math.max(topEdge,Math.ceil(y+Math.min(0,by,cy)-.5)),last=Math.min(bottom,Math.floor(y+Math.max(0,by,cy)-.5))
+      if(l>r||top>last)continue
       const nx=(by*cz-bz*cy)/det,ny=(bz*cx-bx*cz)/det
       const light=(.64-.46*nx-.63*ny)/Math.sqrt(1+nx*nx+ny*ny)
       const shade=light>.78?0:light>.32?1:light>-.1?2:3
       const base=ids[k+3]!
       const color=ink[ghost?1:base===3?4:Math.min(4,shade+base)]!
       const u=cy/det,w=-by/det
-      for(let iy=top;iy<=bottom;iy++){
+      for(let iy=top;iy<=last;iy++){
         let p=((l+.5-x)*cy-(iy+.5-y)*cx)/det,q=(bx*(iy+.5-y)-by*(l+.5-x))/det
         for(let ix=l,i=iy*WIDTH+l;ix<=r;ix++,i++,p+=u,q+=w){
           if(p<-.00001||q<-.00001||p+q>1.00001)continue
@@ -149,6 +160,7 @@ export function paintSolids(ctx:CanvasRenderingContext2D,s:Simulation){
   paper.clear()
   const order=s.mounts.filter(l=>l.kind!=="follow")
   const bodies=[...s.bodies.filter(b=>!order.some(l=>l.to===b.spec.id)),...order.map(l=>s.byId.get(l.to)!)]
+  const puzzle=s.mechanic==="assemble"&&s.actor.spec.shape.contours&&s.recipe.stages[0]?.goal==="fit"
   for(const b of bodies){
     const n=b.spec
     if(b.reached&&n.role==="target")continue
@@ -156,11 +168,28 @@ export function paintSolids(ctx:CanvasRenderingContext2D,s:Simulation){
     const at=pose(s,b)
     if(s.mechanic==="launch"&&n.role==="platform")at[1]+=s.altitude*.43
     const m=frame(s,b,at)
+    const fitting=puzzle&&n.role==="piece"&&n.socket&&s.recipe.stages[0]!.targets.includes(n.id)
+    if(fitting&&n.socket){
+      if(s.complete)continue
+      const a=s.actor.spec
+      // Clip the projected solid into individual draggable regions, matching
+      // the front projection of the finished toy at pixel boundaries.
+      const x=b.x+a.x-n.socket[0],y=b.y+a.y-n.socket[1]
+      const frame:Frame={id:n.id,o:[x,y,60],w:a.width,h:a.height,d:Math.min(a.width,a.height)*.84,...axes}
+      paper.draw(model(a,false,false),frame,false,undefined,[
+        Math.max(0,Math.ceil(b.x-n.width/2-.5)),Math.max(0,Math.ceil(b.y-n.height/2-.5)),
+        Math.min(WIDTH-1,Math.ceil(b.x+n.width/2-.5)-1),Math.min(HEIGHT-1,Math.ceil(b.y+n.height/2-.5)-1)])
+      continue
+    }
+    if(puzzle&&b===s.actor&&!s.complete)Object.assign(m,axes)
     if((n.role==="actor"||n.role==="piece")&&s.recipe.camera!=="overhead"&&s.altitude<20){
       ctx.fillStyle="#00000010";ctx.beginPath()
       ctx.ellipse(at[0]+3,at[1]+n.height*.51,n.width*.44,Math.min(4,n.height*.069),0,0,Math.PI*2);ctx.fill()
     }
-    paper.draw(model(n,s.recipe.camera==="overhead",space.parts.some(p=>p.form==="roof"&&p.parent===n.id)),m,n.ink==="light"&&n.role==="actor")
+    const swim=n.shape.kind==="fish"&&n.motion.some(m=>m.kind==="swim")
+    const flex=(!s.reduced&&!s.quiet&&(swim||n.shape.contours&&n.motion.some(v=>v.kind==="flap")))?
+      {swim,phase:b.phase*(swim?5.1:4.1)}:undefined
+    paper.draw(model(n,s.recipe.camera==="overhead",space.parts.some(p=>p.form==="roof"&&p.parent===n.id)),m,n.ink==="light"&&n.role==="actor"&&!(puzzle&&s.complete),flex)
   }
   for(const part of space.parts){
     const parent=paper.frames.get(part.parent)
@@ -184,7 +213,7 @@ export function paintSolids(ctx:CanvasRenderingContext2D,s:Simulation){
   return true
 }
 export function turnPage(s:Simulation,degrees:number){
-  if(!s.recipe.space||!Number.isFinite(degrees))return
+  if(!s.recipe.space||!Number.isFinite(degrees)||s.mechanic==="assemble"&&s.actor.spec.shape.contours&&!s.complete)return
   s.turn=round((((degrees+180)%360)+360)%360-180)
 }
 export function setView(s:Simulation):Scene{
@@ -192,7 +221,7 @@ export function setView(s:Simulation):Scene{
 }
 export function drawSurface(s:Simulation,lines:Point[][]):Scene|undefined{
   const paper=cache.get(s)
-  if(!s.recipe.space||!paper)return
+  if(!s.recipe.space||!paper||s.mechanic==="assemble"&&s.actor.spec.shape.contours&&!s.complete)return
   const scene=structuredClone(setView(s)),space=scene.space!
   const start=space.marks.length
   let available=MAX_MARK_POINTS-space.marks.reduce((n,m)=>n+m.path.length,0)
@@ -208,7 +237,8 @@ export function drawSurface(s:Simulation,lines:Point[][]):Scene|undefined{
       if(id!==mark?.on)flush()
       mark??={on:m.id,path:[]}
       const q:Vec=[Math.floor(x)+.5-m.o[0],Math.floor(y)+.5-m.o[1],paper.depth[idx]!-m.o[2]]
-      const v:Vec=[round(dot(q,m.x)/m.w,1000),round(dot(q,m.y)/m.h,1000),round(dot(q,m.z)/m.d,1000)]
+      const u=dot(q,m.x)/m.w
+      const v:Vec=[round(u,1000),round((dot(q,m.y)-flexY(m,u))/m.h,1000),round((dot(q,m.z)-flexZ(m,u))/m.d,1000)]
       if(v.every(n=>Math.abs(n)<=2)){mark.path.push(v);available--}
     }
     flush()

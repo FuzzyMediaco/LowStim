@@ -1,3 +1,4 @@
+import {drawTrails} from "./trails"
 import {paintSolids} from "./paper3d"
 import {HEIGHT,WIDTH} from "./schema"
 import type {Point} from "./schema"
@@ -197,6 +198,7 @@ function staticBackground(c:CanvasRenderingContext2D,s:Simulation) {
 export function paint(c:CanvasRenderingContext2D,s:Simulation) {
   c.imageSmoothingEnabled=false
   staticBackground(c,s)
+  drawTrails(c,s)
   c.save()
   const objective = s.recipe.stages[s.stage]
   if(objective?.goal==="reach"&&s.recipe.camera==="overhead"){
@@ -219,7 +221,7 @@ export function paint(c:CanvasRenderingContext2D,s:Simulation) {
     const start=pose(s,a),end=pose(s,b)
     stroke(c,[start,[(start[0]+end[0])/2,(start[1]+end[1])/2+7],end],GRAY)
   }
-  if(s.recipe.space){
+  if(s.recipe.space&&!(s.mechanic==="assemble"&&s.actor.spec.shape.contours)){
     for(const b of s.bodies)if(b.spec.socket&&!b.placed)drawBody(c,s,b,b.spec.socket,true)
   }
   if(!paintSolids(c,s))for(const b of [...s.bodies].sort((a,b)=>a.spec.layer-b.spec.layer)){

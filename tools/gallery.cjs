@@ -20,7 +20,11 @@ const worlds=[
   ["strange-orchard","The Bell Orchard","A tree with bells and orbiting moons when I tap it",214],
   ["carrier","A Sky Village","A walking turtle with a tiny village and a windmill on its back",11,"give it wings and make it fly"]
 ].map(([id,title,idea,seed,edit])=>({id,title,idea,seed,edit,strokes:[]}));
-const records=[...worlds,...cases,...studies].map(fixture=>{
+const assemblies=[
+  {id:"from-the-line",title:"Piece by Piece",idea:"assemble my rocket",seed:92,strokes:studies[0].strokes},
+  {id:"paper-circuit",title:"The Paper Switch",idea:"a waterwheel turning to open the roof of my house with a greenhouse",seed:193,strokes:studies[4].strokes}
+];
+const records=[...worlds,...cases,...studies,...assemblies].map(fixture=>{
   let scene=create(fixture.idea,fixture);
   if(fixture.edit)scene=create(fixture.edit,{prior:scene,seed:fixture.seed});
   if(!studio.isScene(scene))throw new Error("Invalid gallery scene "+fixture.id);

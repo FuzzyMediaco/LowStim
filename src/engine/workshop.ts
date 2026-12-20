@@ -18,38 +18,48 @@ export function readTools(value:unknown):KitStep[]|undefined{
   }
   return value as KitStep[]
 }
-export function toolRequest(idea:string,subject:string,known:string[]=[]){
+export function toolRequest(idea:string,subject:string,known:string[]=[],guided=true){
+  const vocabulary=forms.filter(f=>f!=="ear")
   const quote=JSON.stringify,choices=(values:readonly string[])=>values.map(v=>quote(quote(v))).join(" | ")
   const prompt=`<|im_start|>system
 Add 1 to 4 working parts to the base toy. Return JSON only. Pair mirrors. Stack attaches on the previous part. Hub attaches to its face. Drive uses the previous action as a switch. Hold lasts until release, tap toggles. Keep the requested parts.
 Example: a walking clock with a propeller
 [{"form":"leg","place":"bottom","when":"move","do":"step"},{"form":"rotor","place":"top","when":"hold","do":"spin"}]
-${JSON.stringify({forms,place:sockets,when:triggers,do:actions})}<|im_end|>
+${JSON.stringify({forms:vocabulary,place:sockets,when:triggers,do:actions})}<|im_end|>
 <|im_start|>user
 ${JSON.stringify({idea:idea.slice(0,240),base:subject.slice(0,48),already:known.slice(0,12)}).replace(/[<>|]/g," ")}<|im_end|>
 <|im_start|>assistant
 `
+  // Narrow the decoder only where there is direct language evidence. Novel
+  // prompts retain the complete vocabulary. The same limits apply in native.
+  const text=idea.toLowerCase()
+  const evidence=guided?requestedForms(text).filter(f=>f!==subject.toLowerCase()):[]
+  const when=eventFor(text,"always")
+  const verb=actionFor(text)
+  const fixed=guided&&evidence.length===1
+  const cause=fixed&&when!=="always"?[when]:fixed&&verb==="step"?["always"]:triggers
+  const action=fixed&&verb?[verb]:actions
   const grammar=[
     'root ::= "[" ws step (ws "," ws step){0,3} ws "]"',
     'step ::= "{" ws "\\"form\\"" ws ":" ws form ws "," ws "\\"place\\"" ws ":" ws place ws "," ws "\\"when\\"" ws ":" ws trigger ws "," ws "\\"do\\"" ws ":" ws action ws "}"',
-    'form ::= '+choices(forms),'place ::= '+choices(sockets),'trigger ::= '+choices(triggers),'action ::= '+choices(actions),'ws ::= [ \\t\\r\\n]{0,2}'
+    'form ::= '+choices(evidence.length?evidence:vocabulary),'place ::= '+choices(sockets),'trigger ::= '+choices(cause),'action ::= '+choices(action),'ws ::= [ \\t\\r\\n]{0,2}'
   ].join("\n")
   return {prompt,grammar}
 }
 
 const numberWords=["zero","one","two","three","four","five","six","seven","eight"]
 function count(text:string,noun:string,def:number){
-  const n=new RegExp("\\b([1-8]|"+numberWords.slice(1).join("|")+")[- ]"+noun).exec(text)?.[1]
+  const n=new RegExp("\\b([1-8]|"+numberWords.slice(1).join("|")+")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider) +){0,2}"+noun).exec(text)?.[1]
   return n?Number(n)||numberWords.indexOf(n):def
 }
 const wings=/\b(wings?|winged|glid\w*|flying|fly|flies)\b/
 const legs=/\b(legged|legs?|walk\w*|stroll\w*|march\w*)\b/
-const village=/\b(village|town|city|civilization|houses|cabins)\b/
+const village=/\b(village|town|city|civilization|houses|cabins|people live|settlement)\b/
 const garden=/\b(grow\w*|garden\w*|vegetables?|greenhouse|crops?|orchard|meadow)\b/
 const mill=/\b(water ?wheel|windmill|mill|pinwheel|propeller|turbine|rotor)\b/
 export function compound(text:string){
   return /\b(with|that|when|which|carrying|wearing|grows?|powered|sprouts?|on (?:its|his|her|the) back|turns? into)\b/.test(text)||
-    legs.test(text)||mill.test(text)||village.test(text)
+    legs.test(text)||mill.test(text)||village.test(text)||/\b(breathes?|breathing|growing|wearing|invent|surprise)\b/.test(text)
 }
 function placement(place:Socket,i:number,num:number,side:1|-1):Vec {
   const a=(i+.5)/num*Math.PI*2
@@ -67,6 +77,7 @@ function placement(place:Socket,i:number,num:number,side:1|-1):Vec {
   }
 }
 const steps:[RegExp,Form,Socket,Action,number][]=[
+  [/\b(ears?|floppy ears?)\b/,"ear","pair","bend",.44],
   [/\b(antenna[e]?|antennas)\b/,"antenna","pair","bend",.262],
   [/\b(bells?|chimes?)\b/,"bell","bottom","bend",.258],
   [/\b(propeller|fan|rotors?)\b/,"rotor","front","spin",.39],
@@ -86,14 +97,38 @@ const steps:[RegExp,Form,Socket,Action,number][]=[
   [/\b(engines?|gears?|cogs?)\b/,"gear","front","spin",.34],
   [/\b(sails?)\b/,"sail","top","bend",.567]
 ]
+export function requestedForms(text:string) {
+  const picks=new Set<Form>()
+  for(const [match,form] of steps)if(match.test(text))picks.add(form)
+  if(legs.test(text))picks.add("leg")
+  if(wings.test(text))picks.add("wing")
+  if(mill.test(text))picks.add(/water ?wheel/.test(text)?"wheel":"rotor")
+  if(village.test(text)||/\b(?:cabin|hut|cottage)\b/.test(text))picks.add("cabin")
+  if(/\b(?:sprouts?|vegetables?|garden|orchard|greenhouse|crops?)\b/.test(text))picks.add("sprout")
+  for(const f of forms)if(new RegExp("\\b"+f+"s?\\b").test(text))picks.add(f)
+  return [...picks]
+}
+
 const eventFor=(text:string,fallback:Trigger):Trigger=>
   /while.*(?:press|hold)|hold|press and/.test(text)?"hold":
-  /when.*(?:tap|touch)|on tap|tap to/.test(text)?"tap":
+  /when.*(?:tap|touch)|on tap|tap to|(?:let me|i) tap/.test(text)?"tap":
   /when.*(?:drag|moves?|walk)|while.*mov/.test(text)?"move":
   /when.*(?:water|div\w*|submerg\w*)/.test(text)?"water":
   /(?:bump|colli\w*|impact)/.test(text)?"impact":
   /(?:near|close to).*(?:it|an? |the )/.test(text)?"near":
   /when.*(?:collect|catch)/.test(text)?"collect":fallback
+
+function actionFor(text:string):Action|undefined{
+  const action=actions.find(v=>new RegExp("\\b"+v+"(?:s|ing|ping|ning)?\\b").test(text))
+  if(action)return action
+  if(/\b(?:rotat\w*|turning|spinning|revolve\w*)\b/.test(text))return "spin"
+  if(/\b(?:flapping|flutters?|glide)\b/.test(text))return "flap"
+  if(/\b(?:jumps?|hops?|bounce\w*)\b/.test(text))return "bounce"
+  if(/\b(?:bigger|larger|expand\w*|stretch\w*)\b/.test(text))return "grow"
+  if(/\b(?:walking|walks?|march\w*)\b/.test(text))return "step"
+  if(/\b(?:sways?|wag\w*|wave\w*)\b/.test(text))return "bend"
+  return
+}
 
 // Work on an isolated recipe, preserving drawn contours, node identity and
 // attachments across changes. Keep rule order stable across import and replay.
@@ -103,6 +138,7 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
   const space:Space=s.space??=freshSpace()
   const a=s.nodes.find(n=>n.id===s.actor)!
   const shape=a.shape.kind,kind=a.label.toLowerCase(),drawn=!!a.shape.contours
+  const suggestions=readTools(tools)??[]
   const random=rng(s.seed^hash(kind))
   const variation=random()
   const ids=()=>s.nodes.map(n=>n.id)
@@ -126,14 +162,26 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
       const side=i%2===0?-1:1
       const at=placement(place,i,n,side)
       if(place==="front"&&n>1)at[0]=(i-(n-1)/2)*.192
+      if(form==="ear"||form==="antenna"){at[0]=side*.238;at[1]=-.427}
+      if(form==="bell"&&a.label==="tree"){at[0]=n===1?-.37:at[0];at[1]=.148}
+      if(form==="drop")at[1]-=.28
       const id=add(form,at,size,place==="left"?-1:place==="right"?1:side)
       if(id)link(id,act,when,1+random()*.28)
     }
   }
+  const gesture=(form:Form,def:Trigger)=>{
+    for(const clause of text.split(/\s+(?:and|then|but)\s+|[;.]/)){
+      if(requestedForms(clause).includes(form)){
+        const event=eventFor(clause,"always")
+        if(event!=="always")return event
+      }
+    }
+    return eventFor(text,def)
+  }
   const isTurtle=/turtle|tortoise/.test(kind)
   const playable=!["assemble","match","sandbox","stack","balance","jump","machine","build","launch","catch","cannon"].includes(s.mechanic)
   const nearActor=s.nodes.filter(n=>n.id!==a.id&&n.role==="actor")
-  const addOns=editing?text:text.split(/\b(?:with|wearing|carrying|carries|that|which|has|powered by)\b/).slice(1).join(" ")
+  const addOns=editing?text:text.split(/\b(?:with|wearing|carrying|carries|that|which|has|powered by|sprouts|holding|using|made of)\b/).slice(1).join(" ")
   if(!editing){
     if(!drawn&&shape==="catalog"&&["planet","submarine","mountain"].includes(kind)){
       a.width=kind==="submarine"?106:94;a.height=kind==="submarine"?72:88
@@ -155,6 +203,12 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     return isScene(s)?s:original
   }
   if(playable){
+    if(!editing&&shape==="creature"&&!drawn&&kind==="ink creature"){
+      a.shape.detail=hash(text+":"+s.seed)%256
+      const stem=["Moon","Thistle","Dew","Paper","Cloud","Pebble","Fern","Button"][hash(text)%8]
+      const ending=["puff","wisp","hopper","wing","whisker","tail"][a.shape.detail%6]
+      s.name=stem!+ending!+" · "+s.name.split(" · ").at(-1)
+    }
     if(isTurtle||legs.test(text)||(!drawn&&shape==="creature"&&!editing&&!wings.test(text))){
       const n=count(text,"leg",/spider/.test(text)?8:isTurtle?4:2)
       if(!hasPart("leg"))for(let i=0;i<n;i++){
@@ -198,8 +252,9 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     }
     if(/\b(?:grow|grows|growing|bigger|larger)\b/.test(text)&&/draw|ink|sketch/.test(text))link(a.id,"grow","ink",.91)
     if(/breathe|breathing/.test(text))link(a.id,"breathe",eventFor(text,"always"))
-    if(/when (?:i |you )?(?:tap|touch).*?(spin|turn|grow|jump|bounce)/.test(text))link(a.id,/grow/.test(text)?"grow":/jump|bounce/.test(text)?"bounce":"spin","tap")
-    if(mill.test(text)&&!hasPart("rotor")&&!hasPart("wheel")){
+
+    const linkedWheel=s.links.some(l=>l.kind==="tether"&&s.nodes.some(n=>n.id===l.to&&n.shape.kind==="house"))
+    if(mill.test(text)&&!linkedWheel&&!hasPart("rotor")&&!hasPart("wheel")){
       const villageHere=hasPart("cabin")
       const tower=add("tower",villageHere?[.126,-.657,-.132]:[-.432,.067,.377],villageHere?.31:.38)
       if(tower){
@@ -216,11 +271,11 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     }
     const millPart=space.parts.find(p=>p.form==="rotor"||p.form==="wheel")
     const house=s.nodes.find(n=>n.shape.kind==="house")
-    if(house&&/roof|greenhouse/.test(text)&&!hasPart("roof")){
+    if(house&&(/roof|greenhouse/.test(text)||linkedWheel&&mill.test(text))&&!hasPart("roof")){
       const roof=add("roof",[0,-.357,0],1,1,house.id)
       if(roof)link(roof,"open",millPart?"drive":eventFor(text,"tap"),1,millPart?.id??a.id)
     }
-    if((garden.test(text)&&(/\b(grows?|growing|vegetables?|orchard|crops?|greenhouse)\b/.test(text)||/garden/.test(addOns)))&&!hasPart("sprout")&&!/draw|ink/.test(text)){
+    if((garden.test(text)&&(/\b(vegetables?|orchard|crops?|greenhouse|sprouts?)\b/.test(text)||/garden/.test(addOns)))&&!hasPart("sprout")&&!/draw|ink/.test(text)){
       const n=count(text,"(?:tree|sprout|plant)",3+Math.floor(variation*3))
       for(let i=0;i<n;i++){
         const size=.21+random()*.136
@@ -231,7 +286,32 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     for(const [pattern,form,place,action,size] of steps){
       if(!pattern.test(addOns)||s.nodes.some(n=>n.shape.kind===form)||hasPart(form))continue
       const n=count(addOns,form,form==="tentacle"?8:form==="eye"?2:place==="pair"?2:place==="crown"?4:1)
-      mount(form,place,action,eventFor(text,"hold"),size,n)
+      const target=/(?:pair|on (?:each|either) side)/.test(addOns)?"pair":place
+      const behavior=requestedForms(addOns).length===1?actionFor(addOns)??action:action
+      mount(form,target,behavior,gesture(form,"hold"),size,target==="pair"?Math.max(2,n):n)
+    }
+    if(/(?:power|drive|turn)/.test(text)&&/rain|wind|water/.test(text)){
+      const source=space.parts.find(p=>p.form==="drop"||p.form==="sail")
+      if(source){
+        const control=space.rules.find(r=>r.target===source.id)
+        if(control)control.when=eventFor(text,"hold")
+        if(!hasPart("wheel"))mount("wheel","bottom","spin","drive",.39,2)
+        for(const r of space.rules)if(r.when==="drive"&&space.parts.some(p=>p.id===r.target&&p.form==="wheel"))r.source=source.id
+      }
+    }
+    if(!editing&&shape==="creature"&&!drawn){
+      const n=count(text,"eye",0)
+      if(n)mount("eye","front","breathe","tap",.174,n)
+      if(!space.parts.length||/strange|imagin|invent|myster|unknown|weird|alien|monster/.test(text)){
+        const bits:Form[]=["antenna","leaf","tentacle","ear","tail","balloon","fin"]
+        const build=(seed:number)=>bits[(seed>>>0)%bits.length]!
+        for(let i=0;i<2+(s.seed%2);i++){
+          const f=build(hash(kind+":"+i)^s.seed)
+          if(!f)continue
+          const pos:Socket=f==="tail"?"left":f==="tentacle"?"bottom":i===0?"top":"pair"
+          mount(f,pos,f==="fin"?"flap":"bend",i===0?"hold":"move",.227+random()*.207)
+        }
+      }
     }
     if(!editing&&!space.parts.length&&(shape==="ink"||shape==="creature"&&!drawn)){
       const form=variation<.33?"antenna":variation<.67?"leaf":"tentacle"
@@ -240,14 +320,14 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     // A model may add a physical assembly of its own. Resolve every local
     // reference in order. A bad or duplicate suggestion cannot replace ink.
     let last:string|undefined
-    for(const tool of readTools(tools)??[]){
+    for(const tool of suggestions){
       const existing=space.parts.find(p=>p.form===tool.form)
       const source=last??millPart?.id
-      if(existing&&tool.place!=="stack"&&tool.place!=="hub"){
+      if(existing&&(tool.place!=="stack"&&tool.place!=="hub"||last===existing.id)){
         last=existing.id
         const drive=space.rules.find(r=>r.target===existing.id)
         if(!drive)link(existing.id,tool.do,tool.when==="drive"&&!source?"tap":tool.when,1,tool.when==="drive"?source:undefined)
-        else if(!editing&&drive.do===tool.do&&drive.when==="always"&&["hold","tap","move"].includes(tool.when))
+        else if(!editing&&drive.do===tool.do&&drive.when==="always"&&tool.form!=="leg"&&["hold","tap","move"].includes(tool.when))
           drive.when=eventFor(text,tool.when)
         continue
       }
@@ -266,14 +346,47 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
       }
     }
   }
+  // Translate simple cause/effect clauses independently of the nouns. A
+  // connected drawing can therefore drive a second object through any tool.
+  const named=(label:string)=>{
+    const words=label.toLowerCase().trim().split(/[^a-z0-9]+/).filter(Boolean)
+    const mentions=(name:string)=>words.includes(name)||words.includes(name+"s")
+    const part=space.parts.find(p=>mentions(p.form))
+    const node=s.nodes.find(n=>mentions(n.shape.kind)||mentions(n.label.toLowerCase()))
+    return part?.id??node?.id
+  }
+  for(const clause of text.split(/\bthen\b|[.;]/).slice(0,5)){
+    const m=/(?:when |while |on )?(?:i |you )?(tap|touch|hold|press|drag|move|bump|turn)(?:ing)?\s+(.{1,55}?)(?:,| to | makes? | and | causes? | so )\s*(.{2,90})/.exec(clause)
+    if(!m)continue
+    const source=named(m[2]!)??a.id,target=named(m[3]!)??source
+    const action=actionFor(m[3]!)??(/rotat|turn/.test(m[3]!)?"spin":/jump|hop/.test(m[3]!)?"bounce":/rise|fly/.test(m[3]!)?"lift":undefined)
+    if(!action)continue
+    const when=/hold|press/.test(m[1]!)?"hold":/move|drag/.test(m[1]!)?"move":m[1]==="bump"?"impact":"tap"
+    space.rules=space.rules.filter(r=>r.target!==target||r.do!==action)
+    link(target,action,when,1,source)
+  }
   // Any arrow is a working connection. Its target can respond independently.
   for(const l of s.links)if(l.kind==="tether"){
     const dest=s.nodes.find(n=>n.id===l.to)
-    link(l.to,dest?.shape.kind==="gear"?"spin":dest?.shape.kind==="plant"?"grow":"lift","tap",.68,l.from)
+    const moving=space.parts.find(p=>p.parent===l.to&&(p.form==="roof"||p.form==="panel"))
+    if(moving){
+      const control=space.rules.find(r=>r.target===moving.id&&r.do==="open")
+      // An explicit drawn connection takes precedence over an inferred motor.
+      if(control){
+        link(l.from,"spin","tap",1,l.from)
+        for(const rule of space.rules)if(rule===control||space.parts.some(p=>p.id===rule.target&&p.form==="sprout"&&p.parent===l.to)){
+          rule.when="drive";rule.source=l.from
+        }
+      }
+    }else link(l.to,dest?.shape.kind==="gear"?"spin":dest?.shape.kind==="plant"?"grow":"lift","tap",.68,l.from)
   }
-  if(/(?:connect|link|drive|turns?|activat\w*)/.test(text)&&nearActor.length&&playable){
+  if(/(?:connect|link|drive|turns?|activat\w*)/.test(text)&&nearActor.length&&playable&&!/(?:tap|press|hold|touch|drag)/.test(text)){
     const target=nearActor[0]!
     link(target.id,/grow/.test(text)?"grow":/lift|rise/.test(text)?"lift":"spin",eventFor(text,"tap"),1,a.id)
+  }
+  if(!editing&&s.space?.rules.length&&a.motion.every(m=>m.kind==="drift"||m.kind==="float")&&
+      !s.space.rules.some(r=>r.when==="always")&&!/float|drift|sail|swim/.test(text)){
+    a.motion=[]
   }
   if(isScene(s))return s
   // Do not discard ink or an edit to accommodate decorative pieces.

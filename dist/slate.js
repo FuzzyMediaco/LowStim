@@ -33,7 +33,7 @@
       if ((mode==="surface" || mode==="trace") && !scene?.recipe.space) commitEdit(studioEngine.liftCopy(scene.recipe));
       turnArmed=false; sketchMode=mode; tools(null);
       feedback(({handwriting:"Write across the slate, then pause.", surface:"Draw directly on the object, then pause.",
-        trace:"Trace over a line to replace it, then pause."})[mode] || "Draw where you want to add something.",
+        trail:"Draw a path from the object. It will follow the current.",trace:"Trace over a line to replace it, then pause."})[mode] || "Draw where you want to add something.",
         {label:"Cancel",run:cancelSketch});
       renderSoon();
     },
@@ -205,7 +205,7 @@
   function commitEdit(recipe){
     if(!recipe){feedback("That change didn’t fit. Try a smaller part or a shorter line.",null,4500);return false;}
     const copy=record.recipe.version!==recipe.version;
-    const next=copy ? {id:crypto.randomUUID(),title:record.title+" · 3D",recipe} : {...record,recipe};
+    const next=copy ? {id:crypto.randomUUID(),title:record.title.slice(0,155)+" · 3D",recipe} : {...record,recipe};
     rememberState();showRecipe(recipe,next,false);return true;
   }
   function keepView(){
@@ -270,7 +270,7 @@
       actorX: scene.x ?? World.W / 2, actorY: scene.y ?? World.H / 2,
       targetScale: Math.min(1.25, size.w * 0.13 / span)};
   }
-  function showRecipe(recipe, item, alreadySaved) {
+  function showRecipe(recipe, item, alreadySaved, example=false) {
     resetPointer();
     scene = (studioEngine.isScene(recipe) ? studioEngine : World).start(recipe,reducedMotion.matches);
     scene.domHints = true; resize();
@@ -280,7 +280,7 @@
     const title = record.title || recipe.name || recipe.subject;
     canvas.setAttribute("aria-label", title + ". " + (engineFor(scene).hint?.(scene) || "Interactive scene.") + " Open the slate menu to change it.");
     feedback(); previousTime = 0; renderSoon();
-    if (!alreadySaved) accounts?.putDraft?.(item).catch(() => {});
+    if (!alreadySaved&&!example) accounts?.putDraft?.(item).catch(() => {});
   }
   function releaseScene(p) {
     const change = engineFor(scene).release(scene,p);
@@ -320,13 +320,20 @@
     touch = null; drawing = null;
     if (old && canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
   }
+  function beginPlay(tap){
+    if(touch!==tap||!tap.pending)return;
+    const wp=tap.pending;
+    tap.pending=null;
+    pressScene(wp);
+    if(scene.recipe.space&&!scene.pointer&&!scene.drivers.contact)tap.playing=false;
+  }
   canvas.addEventListener("contextmenu", e => e.preventDefault());
   canvas.addEventListener("pointerdown", e => {
     if (e.button !== 0 || busy || voiceSession || studio.openNow || turning) return;
     if (scene?.recipe.space && !sketchMode && (turnArmed || e.shiftKey || touch && e.pointerType==="touch")) {
       const pointers=new Map([[e.pointerId,e.clientX]]);
       if(touch){
-        if(touch.playing){
+        if(touch.playing&&!touch.pending){
           studioEngine.cancel(scene);
           if(touch.before) {
             scene.drivers.active=touch.before.active;
@@ -351,12 +358,15 @@
     if (touch.playing) {
       transition = null;
       if(scene.recipe.space&&e.pointerType==="touch")touch.before={active:new Set(scene.drivers.active),awake:scene.bodies.map(b=>b.active)};
-      pressScene(wp);
-      if(scene.recipe.space&&!scene.pointer&&!scene.drivers.contact)touch.playing=false;
+      // Two fingertips land in separate events. Do not fire a cannon or
+      // start thrust between those events. Pen strokes never wait for this.
+      touch.pending=wp;
+      if(scene.recipe.space&&e.pointerType==="touch")setTimeout(beginPlay,82,touch);
+      else beginPlay(touch);
     }
-    if(!touch.playing) {
+    if(!touch.playing||touch.pending) {
       holdTimer = setTimeout(() => {
-        if (touch?.id !== e.pointerId || touch.moved) return;
+        if (touch?.id !== e.pointerId || touch.moved || touch.playing) return;
         touch.held = true; openChooser(at);
       }, 510);
     }
@@ -369,6 +379,10 @@
       renderSoon();return;
     }
     if (touch?.id !== e.pointerId || touch.held) return;
+    if(touch.pending){
+      if(Math.hypot(e.clientX-touch.origin.x,e.clientY-touch.origin.y)<4)return;
+      beginPlay(touch);
+    }
     if (touch.playing) { engineFor(scene).move(scene, worldPoint(point(e))); renderSoon(); return; }
     if (scene && !sketchMode) return;
     const at = point(e);
@@ -390,6 +404,7 @@
     if(turning?.pointers.has(e.pointerId)){finishTurn(false);return;}
     if (touch?.id !== e.pointerId) return;
     const at = point(e), old = touch;
+    if(old.pending)beginPlay(old);
     if (old.playing) { endTouch(); releaseScene(worldPoint(at)); return; }
     endTouch();
     if (old.held) return;
@@ -435,10 +450,10 @@
     const prior = scene?.recipe || null;
     if (!idea && !strokes.length) { openType(anchor || center()); return; }
     const points = strokes.map(line => line.map(([x, y]) => [x * size.width, y * size.height]));
-    if((sketchMode==="surface"||sketchMode==="trace")&&scene?.recipe.space&&points.length){
+    if((sketchMode==="surface"||sketchMode==="trace"||sketchMode==="trail")&&scene?.recipe.space&&points.length){
       const paths=points.map(line=>line.map(([x,y])=>{const p=worldPoint({x,y});return [p.x,p.y];}));
-      const recipe=sketchMode==="surface"?studioEngine.drawSurface(scene,paths):studioEngine.redraw(scene.recipe,paths);
-      if(!recipe){strokes=[];feedback("Draw on the visible object, or undo a mark.",{label:"Cancel",run:cancelSketch});renderSoon();return;}
+      const recipe=sketchMode==="trail"?studioEngine.addTrail(scene.recipe,paths):sketchMode==="surface"?studioEngine.drawSurface(scene,paths):studioEngine.redraw(scene.recipe,paths);
+      if(!recipe){strokes=[];feedback(sketchMode==="trail"?"Use up to four paths inside the scene.":"Draw on the visible object, or undo a mark.",{label:"Cancel",run:cancelSketch});renderSoon();return;}
       commitEdit(recipe);transition=null;return;
     }
     let evidence, sketch = "";
@@ -661,7 +676,14 @@
     releaseScene(keyboardPoint()); activeKey = null;
   });
   window.addEventListener("blur", () => { if (scene) engineFor(scene).cancel(scene); activeKey = null; });
-  document.addEventListener("visibilitychange", () => { previousTime = 0; if (!document.hidden) renderSoon(); });
+  document.addEventListener("visibilitychange", () => {
+    previousTime=0;
+    if(document.hidden){
+      if(touch||turning||activeKey)resetPointer();
+      if(scene)engineFor(scene).cancel?.(scene);
+      if(voiceSession)cancelVoice();
+    } else renderSoon();
+  });
   bindTool("mic", beginVoice); bindTool("stopVoice", stopVoice); bindTool("cancelVoice", cancelVoice);
   bindTool("keyboard", () => openType(anchor || center()));
   bindTool("cancelType", () => { input.blur(); tools(null); canvas.focus({preventScroll: true}); queueSketch(); });
@@ -675,4 +697,17 @@
   window.visualViewport?.addEventListener("resize", placePopover);
   window.visualViewport?.addEventListener("scroll", placePopover);
   resize(); setSaveIcon();
+  if(location.hash==="#play"){
+    try{
+      const demo=studioEngine.readPortable(JSON.parse(sessionStorage.getItem("lowstim.example")||"null"));
+      sessionStorage.removeItem("lowstim.example");
+      history.replaceState(null,"",location.pathname);
+      if(demo&&studioEngine.isScene(demo.scene)){
+        const item={id:crypto.randomUUID(),title:demo.title,recipe:demo.scene};
+        // Opening an example must not replace the user's existing draft
+        // before the example has actually been edited or saved.
+        showRecipe(demo.scene,item,false,true);
+      }
+    }catch{ feedback("Couldn’t open the example. Try importing the creation file.",null,5000); }
+  }
 })();

@@ -30,7 +30,8 @@ const vec=list(number(-2,2),3,3);
 const space=exact({turn:number(-180,180),
   parts:list(exact({id,parent:id,form:enumOf(forms),at:vec,size:number(.025,1.25),side:enumOf([-1,1])}),MAX_PARTS),
   rules:list(exact({source:id,when:enumOf(triggers),target:id,do:enumOf(actions),gain:number(-3,3)}),MAX_RULES),
-  marks:list(exact({on:id,path:list(vec,MAX_MARK_POINTS,2)}),MAX_MARKS)});
+  marks:list(exact({on:id,path:list(vec,MAX_MARK_POINTS,2)}),MAX_MARKS),
+  trails:list(list({type:"array",prefixItems:[number(0,320),number(0,192)],minItems:2,maxItems:2},48,2),4)},["trails"]);
 const spatial=exact({...current.properties,version:{const:4},engine:{const:"4.0"},space});
 const prior=JSON.parse(fs.readFileSync("offline/scene.schema.json","utf8"));
 const schema={

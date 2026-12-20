@@ -40,7 +40,7 @@ var LowStimAccount = (() => {
   });
 
   // src/engine/spatial.ts
-  var forms = ["cabin", "dome", "tower", "roof", "tree", "sprout", "rock", "bridge", "wheel", "rotor", "wing", "leg", "tail", "fin", "eye", "lamp", "sail", "antenna", "bell", "ring", "ball", "leaf", "petal", "pipe", "cloud", "person", "drop", "gear", "key", "star", "balloon", "tentacle", "panel"];
+  var forms = ["cabin", "dome", "tower", "roof", "tree", "sprout", "rock", "bridge", "wheel", "rotor", "wing", "leg", "tail", "fin", "eye", "lamp", "sail", "antenna", "bell", "ring", "ball", "leaf", "petal", "pipe", "cloud", "person", "drop", "gear", "key", "star", "balloon", "tentacle", "panel", "ear"];
   var triggers = ["always", "tap", "hold", "move", "impact", "water", "near", "drive", "ink", "collect"];
   var actions = ["spin", "open", "grow", "flap", "step", "lift", "bend", "bounce", "orbit", "breathe", "roll"];
   var MAX_PARTS = 48;
@@ -51,7 +51,9 @@ var LowStimAccount = (() => {
   var number = (v, min, max) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
   var vector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => number(n, -2, 2));
   function validSpace(v, nodes) {
-    if (!obj(v, ["turn", "parts", "marks", "rules"]) || !number(v.turn, -180, 180) || !Array.isArray(v.parts) || v.parts.length > MAX_PARTS || !Array.isArray(v.rules) || v.rules.length > MAX_RULES || !Array.isArray(v.marks) || v.marks.length > MAX_MARKS) return false;
+    const paths = !!v && typeof v === "object" && Object.hasOwn(v, "trails");
+    if (!obj(v, ["turn", "parts", "marks", "rules", ...paths ? ["trails"] : []]) || !number(v.turn, -180, 180) || !Array.isArray(v.parts) || v.parts.length > MAX_PARTS || !Array.isArray(v.rules) || v.rules.length > MAX_RULES || !Array.isArray(v.marks) || v.marks.length > MAX_MARKS) return false;
+    if (paths && (!Array.isArray(v.trails) || v.trails.length > 4 || !v.trails.every((path) => Array.isArray(path) && path.length >= 2 && path.length <= 48 && path.every((p) => Array.isArray(p) && p.length === 2 && number(p[0], 0, 320) && number(p[1], 0, 192))))) return false;
     const depth = new Map([...nodes].map((id2) => [id2, 0]));
     for (const item of v.parts) {
       if (!obj(item, ["id", "parent", "at", "form", "size", "side"]) || typeof item.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || depth.has(item.id) || typeof item.parent !== "string" || (depth.get(item.parent) ?? 4) >= 4 || !forms.includes(item.form) || !number(item.size, 0.025, 1.25) || !vector(item.at) || !(item.side === 1 || item.side === -1)) return false;

@@ -655,7 +655,8 @@
                           "star",
                           "balloon",
                           "tentacle",
-                          "panel"
+                          "panel",
+                          "ear"
                         ]
                       },
                       "at": {
@@ -773,6 +774,33 @@
                           }
                         }
                       }
+                    }
+                  }
+                },
+                "trails": {
+                  "type": "array",
+                  "maxItems": 4,
+                  "minItems": 0,
+                  "items": {
+                    "type": "array",
+                    "maxItems": 48,
+                    "minItems": 2,
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 320
+                        },
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 192
+                        }
+                      ],
+                      "minItems": 2,
+                      "maxItems": 2
                     }
                   }
                 }

@@ -76,10 +76,14 @@ export function motionFor(s:Simulation,id:string,side=1):Pose{
 }
 export function isResting(s:Simulation){
   if(!s.recipe.space)return s.quiet
-  if(s.pointer||s.target||s.thrust||s.altitude||s.effects.length||s.darts.length)return false
+  if(s.recipe.space.trails?.length&&!s.quiet)return false
+  if(s.pointer||s.target||s.thrust||s.flightSpeed||s.altitude||s.effects.length||s.darts.length)return false
   if(s.quiet)return true
+  if(!s.tick&&s.drivers.links.length)return false
+  if(s.drivers.links.some(d=>d.rule.when==="tap"&&s.drivers.active.has(d.rule.source)!==(d.amount>.5)))return false
   if(s.bodies.some(b=>b.pulse>0||b.hit>0||b.spec.body.type==="dynamic"&&!b.grounded&&s.mechanic!=="launch"))return false
-  if(s.drivers.links.some(d=>d.amount>0&&(!s.reduced||d.rule.when!=="always")))return false
+  if(s.drivers.links.some(d=>d.amount>0&&(!s.reduced||d.rule.when!=="always")&&
+     (d.amount<.999||!["grow","open","lift"].includes(d.rule.do))))return false
   return (s.mechanic==="launch"||s.mechanic==="machine"&&!s.actor.active||s.mechanic==="assemble"||
     s.mechanic==="match"||s.mechanic==="build"||s.reduced&&s.tick>100||s.bodies.every(b=>!b.active||!b.spec.motion.length))
 }

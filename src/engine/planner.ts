@@ -73,13 +73,14 @@ function seedsFor(text:string, actor: Concept): readonly Mechanic[] {
 
 function mechanicFor(text:string, actor:Concept, legacy:LegacyScene, previous:Scene|undefined, seed:number): Mechanic {
   const explicit: [RegExp,Mechanic][] = [
-    [/house.*(?:water ?wheel|mill)|(?:mill|water ?wheel).*house/,"drift"],
+
     [/physics|playground|sandbox|experiment with gravity/,"sandbox"],
     [/launch|liftoff|lift.?off|blast.?off|thrust|(?:rocket|spacecraft).{0,22}(?:flight|higher|fly)/,"launch"],
     [/assemble|put .{0,18} together|jigsaw|fit .{0,14}pieces|puzzle/,"assemble"],
     [/\b(?:add another room|build (?:a |the )?house|expand (?:the |this )?hous|build rooms)/,"build"],
     [/\b(?:avoid|dodge|weave|obstacles?)\b/,"dodge"],[/\brace\b|time trial/,"race"],
-    [/\b(?:steer|pilot|drive|navigat\w*)\b/,"steer"],
+    [/house.*(?:wheel|mill|gear)|(?:mill|wheel|gear).*house/,"drift"],
+    [/\b(?:steer|pilot|drive(?!s? (?:a |the )?(?:gear|plant|wheel|motor|sprout))|navigat\w*)\b/,"steer"],
     [/\b(?:collect|gather|gathering)\b|treasure hunt/,"collect"],
     [/\b(?:jump|hop|leap)\b/,"jump"],[/\b(?:catch|falling)\b/,"catch"],[/\b(?:match|pairs)\b/,"match"],
     [/\b(?:balance|steady|teeter)\b/,"balance"],[/\b(?:stack|tower|pile)\b/,"stack"],
@@ -87,6 +88,7 @@ function mechanicFor(text:string, actor:Concept, legacy:LegacyScene, previous:Sc
     [/\b(?:cannons?|cannonballs?)\b/,"cannon"],[/\b(?:sail|sails|sailing)\b/,"sail"],
     [/\b(?:swim|swimming|underwater)\b/,"swim"],
     [/\b(?:flap|flying|fly|soar|soaring)\b/,"flock"],
+    [/powered by|(?:with|has|carrying).*?(?:garden|house|bell|waterwheel|propeller|village)/,"drift"],
     [/\b(?:pet|playable character|bring .* to life|follow me)\b/,"pet"],
     [/machine.*(?:tap|touch|spin|move)|(?:tap|touch).*(?:machine|gears)|turn.*(?:gears|wheel)|build (?:a |an )?(?:machine|robot)/,"machine"]
   ]
@@ -291,6 +293,25 @@ function support(scene:Scene, actor:Node, text:string, drawnShore=false) {
     case "assemble": case "build": case "match": {
       actor.x=220;actor.y=102;actor.controls=[];actor.motion=[];actor.ink="light"
       const pieces:Node[]=[]
+      // Cut the drawing along its long axis. Reconstruct each cut from the
+      // same saved contour mesh, avoiding a second copy of the child's ink.
+      if(kind==="assemble"&&actor.shape.contours){
+        const horizontal=actor.width>actor.height
+        const slots=actor.width>60&&actor.height>60?2:4
+        const nx=slots===2?2:horizontal?4:1,ny=4/nx
+        const w=actor.width/nx,h=actor.height/ny
+        const order=[0,1,2,3]
+        for(let i=3;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j]!,order[i]!]}
+        for(let i=0;i<4;i++){
+          const pick=order[i]!
+          const piece=add("Ink fitting","block","piece",[41+(pick%2)*57,65+Math.floor(pick/2)*76])
+          piece.width=round(Math.max(3,w));piece.height=round(Math.max(3,h));piece.controls=["snap"]
+          piece.socket=[round(actor.x+(i%nx+.5-nx/2)*w),round(actor.y+(Math.floor(i/nx)+.5-ny/2)*h)]
+          pieces.push(piece)
+        }
+        stage("fit",pieces,4)
+        break
+      }
       const fragments = ["nose","cabin","fins","motor"] as const
       const parts:Shape[] = kind==="build"?["room","room","room"]:actor.shape.kind==="rocket"?["rocket","rocket","rocket","rocket"]:["block","ellipse","wing","wheel"]
       for(let i=0;i<parts.length;i++){
@@ -471,7 +492,7 @@ function edit(prior:Scene,text:string,intent:Intent) {
     const added=new Set<string>()
     for(const phrase of phrases){
       const item=interpretName(phrase)
-      if(!item||added.has(item.label))continue
+      if(!item||added.has(item.label)||/village|people live|windmill|water ?wheel|mountain.*(?:back|top)/.test(phrase))continue
       added.add(item.label)
       const anchor = /(?:next to|beside|above|below|of) (.+)/.exec(phrase)?.[1]
       commands.push({type:"add",label:item.label,position:place(room?text:phrase),attached:item.shape==="wing"||item.shape==="wheel"||/\battach\b/.test(text),anchor:anchor?find(anchor)?.id:undefined})
@@ -494,18 +515,30 @@ function edit(prior:Scene,text:string,intent:Intent) {
   const scene=applyCommands(prior,commands)
   const modified=scene===prior?structuredClone(prior):scene
   const primary=rootNode(modified)
-  if (/turn.*(?:game|playable)|let.*(?:play|steer)|make.*(?:a game|playable)|(?:try|switch to).*(?:collect|explore|dodge|sail|swim)|\b(?:launch|steer|swim|assemble|dodge|race|fly)\b/.test(text)&&!commands.some(c=>c.type==="power")) {
+  if (/turn.*(?:game|playable)|let.*(?:play|steer)|make.*(?:a game|playable)|(?:try|switch to).*(?:collect|explore|dodge|sail|swim)|\b(?:launch|steer|swim|assemble|puzzle|dodge|race|fly)\b/.test(text)&&!commands.some(c=>c.type==="power")) {
     const desired=mechanicFor(text,concept(actor.label),intent.legacy,undefined, intent.seed)
     if(modified.mechanic!==desired && intent.level!=="low"){
       modified.mechanic=desired;modified.activity=gameKinds.has(desired)?"game":"animation";modified.level=intent.level
+      // Remove the old course, preserving unrelated subjects and drawn marks.
+      const keep=modified.nodes.filter(n=>n.role==="actor"||n.role==="decoration"||n.shape.contours||
+        modified.space?.marks.some(m=>m.on===n.id)||modified.space?.parts.some(p=>p.parent===n.id))
+      const ids=new Set(keep.map(n=>n.id))
+      modified.nodes=keep
+      modified.links=modified.links.filter(l=>ids.has(l.from)&&ids.has(l.to))
+      if(modified.space)prune(modified.space,[...ids])
+      primary.ink="ink";primary.body={type:"fixed",gravity:0,bounce:.45}
+      modified.camera="side"
+      modified.environment=settingFor(text,concept(actor.label),desired,intent.legacy)
+      if(desired==="assemble"&&modified.space)modified.space.turn=0
       // Keep existing objects and their transforms. Add the new objective objects in free slots.
       const p:Point=[primary.x,primary.y]
       const before=new Set(modified.nodes.map(n=>n.id))
       const temp:Scene={...modified,nodes:[],links:[],stages:[]}
       support(temp,primary,text)
-      if (modified.mechanic!=="launch") {primary.x=p[0];primary.y=p[1]}
+      if (!["launch","build","assemble","match"].includes(modified.mechanic)) {primary.x=p[0];primary.y=p[1]}
+      if(temp.nodes.length+modified.nodes.length>MAX_OBJECTS)return prior
       const remap=new Map<string,string>([[primary.id,primary.id]])
-      for(const item of temp.nodes.slice(0,MAX_OBJECTS-modified.nodes.length)){const old=item.id;if(before.has(item.id))item.id=newId(modified,item.shape.kind);remap.set(old,item.id);modified.nodes.push(item)}
+      for(const item of temp.nodes.slice(0,MAX_OBJECTS-modified.nodes.length)){const old=item.id;if(before.has(item.id))item.id=newId(modified,item.shape.kind);before.add(item.id);remap.set(old,item.id);modified.nodes.push(item)}
       for(const link of temp.links){const from=remap.get(link.from),to=remap.get(link.to);if(from&&to&&modified.links.length<24)modified.links.push({...link,from,to})}
       modified.stages=temp.stages.map(stage=>({...stage,targets:stage.targets.flatMap(id=>remap.get(id)??[])}))
       modified.camera=temp.camera
@@ -609,20 +642,34 @@ export function compose(intent:Intent):Scene {
     objects.find(object=>captionConcept(intent.sketch,object)) ||
     (explicit && objects.find(object=>object.candidates.some(candidate=>interpretName(candidate.label)?.shape===explicit.shape&&candidate.p>.15))) ||
     [...objects].sort((a,b)=>Number(Boolean(drawnConcept(b)))-Number(Boolean(drawnConcept(a)))||b.span[0]*b.span[1]-a.span[0]*a.span[1])[0]
-  const sketchName=recognized?drawnConcept(recognized):undefined
+  const linked=intent.sketch?.arrows.find(l=>l.fromObject!==undefined&&l.toObject!==undefined)
+  const drivenHouse=!!linked&&/house|greenhouse/.test(text)&&/wheel|gear|mill/.test(text)
+  const focus=drivenHouse?objects[linked!.toObject!]??recognized:recognized
+  const sketchName=focus?drawnConcept(focus):undefined
   const inferred=concept(intent.legacy.subject)
   const preserved=intent.prior&&!isScene(intent.prior)&&!explicit ? concept(intent.prior.subject):undefined
-  const original=explicit??sketchName??preserved??(recognized?{label:"Ink creature",shape:"ink" as const}:inferred)
+  const original=drivenHouse?concept("house"):explicit??sketchName??preserved??(recognized?{label:"Ink creature",shape:"ink" as const}:inferred)
+  if(!recognized&&original.shape==="creature"&&original.label!=="creature"&&!explicit){
+    original.label="Ink creature"
+  }
   const drawnShore=original.shape==="boat"&&/\bislands?\b/.test(text)&&objects.some(object=>object!==recognized&&shoreShape(object))
-  const scene=buildInitial(intent,original,recognized,text,drawnShore)
-  mergeSketch(scene,intent.sketch,recognized,false,0,drawnShore)
+  const scene=buildInitial(intent,original,focus,text,drawnShore)
+  mergeSketch(scene,intent.sketch,focus,false,0,drawnShore)
+  if(drivenHouse){
+    const incoming=scene.links.find(l=>l.kind==="tether"&&l.to===scene.actor)
+    const wheel=scene.nodes.find(n=>n.id===incoming?.from)
+    if(wheel){
+      wheel.shape.kind="wheel";wheel.label="Wheel";wheel.role="actor";wheel.motion=[]
+      wheel.controls=scene.level==="low"?["drag"]:["drag","pulse"]
+    }
+  }
   if(drawnShore) clearHarborMarkers(scene)
   const actor=rootNode(scene)
   const extensions=stripped.split(/\b(?:next to|beside|with|and|near|chases|follows|carries)\b/).slice(1,5)
   const edits:EditCommand[]=[]
   for(const [index,part] of extensions.entries()){
     const item=interpretName(part)
-    if(!item || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
+    if(!item || drivenHouse&&["house","gear","wheel"].includes(item.shape)|| /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
     const position=place(part)!=="right"?place(part):index%2===0?"right":"left"
     if(item.shape==="wing"||item.shape==="wheel") edits.push({type:"add",label:item.label,position,attached:true})
     else if(!scene.nodes.some(node=>node.label===item.label&&node.role==="actor")) {

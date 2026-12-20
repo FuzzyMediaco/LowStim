@@ -33,6 +33,7 @@ var LowStimStudio = (() => {
     MAX_SCENE_BYTES: () => MAX_SCENE_BYTES,
     WIDTH: () => WIDTH,
     actions: () => actions,
+    addTrail: () => addTrail,
     analyzeSketch: () => analyzeSketch,
     applyCommands: () => applyCommands,
     cancel: () => cancel,
@@ -83,7 +84,7 @@ var LowStimStudio = (() => {
   });
 
   // src/engine/spatial.ts
-  var forms = ["cabin", "dome", "tower", "roof", "tree", "sprout", "rock", "bridge", "wheel", "rotor", "wing", "leg", "tail", "fin", "eye", "lamp", "sail", "antenna", "bell", "ring", "ball", "leaf", "petal", "pipe", "cloud", "person", "drop", "gear", "key", "star", "balloon", "tentacle", "panel"];
+  var forms = ["cabin", "dome", "tower", "roof", "tree", "sprout", "rock", "bridge", "wheel", "rotor", "wing", "leg", "tail", "fin", "eye", "lamp", "sail", "antenna", "bell", "ring", "ball", "leaf", "petal", "pipe", "cloud", "person", "drop", "gear", "key", "star", "balloon", "tentacle", "panel", "ear"];
   var triggers = ["always", "tap", "hold", "move", "impact", "water", "near", "drive", "ink", "collect"];
   var actions = ["spin", "open", "grow", "flap", "step", "lift", "bend", "bounce", "orbit", "breathe", "roll"];
   var MAX_PARTS = 48;
@@ -95,7 +96,9 @@ var LowStimStudio = (() => {
   var number = (v, min, max) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
   var vector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => number(n, -2, 2));
   function validSpace(v, nodes2) {
-    if (!obj(v, ["turn", "parts", "marks", "rules"]) || !number(v.turn, -180, 180) || !Array.isArray(v.parts) || v.parts.length > MAX_PARTS || !Array.isArray(v.rules) || v.rules.length > MAX_RULES || !Array.isArray(v.marks) || v.marks.length > MAX_MARKS) return false;
+    const paths = !!v && typeof v === "object" && Object.hasOwn(v, "trails");
+    if (!obj(v, ["turn", "parts", "marks", "rules", ...paths ? ["trails"] : []]) || !number(v.turn, -180, 180) || !Array.isArray(v.parts) || v.parts.length > MAX_PARTS || !Array.isArray(v.rules) || v.rules.length > MAX_RULES || !Array.isArray(v.marks) || v.marks.length > MAX_MARKS) return false;
+    if (paths && (!Array.isArray(v.trails) || v.trails.length > 4 || !v.trails.every((path) => Array.isArray(path) && path.length >= 2 && path.length <= 48 && path.every((p) => Array.isArray(p) && p.length === 2 && number(p[0], 0, 320) && number(p[1], 0, 192))))) return false;
     const depth = new Map([...nodes2].map((id) => [id, 0]));
     for (const item of v.parts) {
       if (!obj(item, ["id", "parent", "at", "form", "size", "side"]) || typeof item.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || depth.has(item.id) || typeof item.parent !== "string" || (depth.get(item.parent) ?? 4) >= 4 || !forms.includes(item.form) || !number(item.size, 0.025, 1.25) || !vector(item.at) || !(item.side === 1 || item.side === -1)) return false;
@@ -228,40 +231,48 @@ var LowStimStudio = (() => {
     }
     return value;
   }
-  function toolRequest(idea, subject, known = []) {
+  function toolRequest(idea, subject, known = [], guided = true) {
+    const vocabulary = forms.filter((f) => f !== "ear");
     const quote = JSON.stringify, choices = (values) => values.map((v) => quote(quote(v))).join(" | ");
     const prompt = `<|im_start|>system
 Add 1 to 4 working parts to the base toy. Return JSON only. Pair mirrors. Stack attaches on the previous part. Hub attaches to its face. Drive uses the previous action as a switch. Hold lasts until release, tap toggles. Keep the requested parts.
 Example: a walking clock with a propeller
 [{"form":"leg","place":"bottom","when":"move","do":"step"},{"form":"rotor","place":"top","when":"hold","do":"spin"}]
-${JSON.stringify({ forms, place: sockets, when: triggers, do: actions })}<|im_end|>
+${JSON.stringify({ forms: vocabulary, place: sockets, when: triggers, do: actions })}<|im_end|>
 <|im_start|>user
 ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already: known.slice(0, 12) }).replace(/[<>|]/g, " ")}<|im_end|>
 <|im_start|>assistant
 `;
+    const text2 = idea.toLowerCase();
+    const evidence = guided ? requestedForms(text2).filter((f) => f !== subject.toLowerCase()) : [];
+    const when = eventFor(text2, "always");
+    const verb = actionFor(text2);
+    const fixed = guided && evidence.length === 1;
+    const cause = fixed && when !== "always" ? [when] : fixed && verb === "step" ? ["always"] : triggers;
+    const action = fixed && verb ? [verb] : actions;
     const grammar = [
       'root ::= "[" ws step (ws "," ws step){0,3} ws "]"',
       'step ::= "{" ws "\\"form\\"" ws ":" ws form ws "," ws "\\"place\\"" ws ":" ws place ws "," ws "\\"when\\"" ws ":" ws trigger ws "," ws "\\"do\\"" ws ":" ws action ws "}"',
-      "form ::= " + choices(forms),
+      "form ::= " + choices(evidence.length ? evidence : vocabulary),
       "place ::= " + choices(sockets),
-      "trigger ::= " + choices(triggers),
-      "action ::= " + choices(actions),
+      "trigger ::= " + choices(cause),
+      "action ::= " + choices(action),
       "ws ::= [ \\t\\r\\n]{0,2}"
     ].join("\n");
     return { prompt, grammar };
   }
   var numberWords = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
   function count(text2, noun, def) {
-    const n = new RegExp("\\b([1-8]|" + numberWords.slice(1).join("|") + ")[- ]" + noun).exec(text2)?.[1];
+    const n = new RegExp("\\b([1-8]|" + numberWords.slice(1).join("|") + ")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider) +){0,2}" + noun).exec(text2)?.[1];
     return n ? Number(n) || numberWords.indexOf(n) : def;
   }
   var wings = /\b(wings?|winged|glid\w*|flying|fly|flies)\b/;
   var legs = /\b(legged|legs?|walk\w*|stroll\w*|march\w*)\b/;
-  var village = /\b(village|town|city|civilization|houses|cabins)\b/;
+  var village = /\b(village|town|city|civilization|houses|cabins|people live|settlement)\b/;
   var garden = /\b(grow\w*|garden\w*|vegetables?|greenhouse|crops?|orchard|meadow)\b/;
   var mill = /\b(water ?wheel|windmill|mill|pinwheel|propeller|turbine|rotor)\b/;
   function compound(text2) {
-    return /\b(with|that|when|which|carrying|wearing|grows?|powered|sprouts?|on (?:its|his|her|the) back|turns? into)\b/.test(text2) || legs.test(text2) || mill.test(text2) || village.test(text2);
+    return /\b(with|that|when|which|carrying|wearing|grows?|powered|sprouts?|on (?:its|his|her|the) back|turns? into)\b/.test(text2) || legs.test(text2) || mill.test(text2) || village.test(text2) || /\b(breathes?|breathing|growing|wearing|invent|surprise)\b/.test(text2);
   }
   function placement(place2, i, num, side) {
     const a = (i + 0.5) / num * Math.PI * 2;
@@ -289,6 +300,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
     }
   }
   var steps = [
+    [/\b(ears?|floppy ears?)\b/, "ear", "pair", "bend", 0.44],
     [/\b(antenna[e]?|antennas)\b/, "antenna", "pair", "bend", 0.262],
     [/\b(bells?|chimes?)\b/, "bell", "bottom", "bend", 0.258],
     [/\b(propeller|fan|rotors?)\b/, "rotor", "front", "spin", 0.39],
@@ -308,7 +320,29 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
     [/\b(engines?|gears?|cogs?)\b/, "gear", "front", "spin", 0.34],
     [/\b(sails?)\b/, "sail", "top", "bend", 0.567]
   ];
-  var eventFor = (text2, fallback) => /while.*(?:press|hold)|hold|press and/.test(text2) ? "hold" : /when.*(?:tap|touch)|on tap|tap to/.test(text2) ? "tap" : /when.*(?:drag|moves?|walk)|while.*mov/.test(text2) ? "move" : /when.*(?:water|div\w*|submerg\w*)/.test(text2) ? "water" : /(?:bump|colli\w*|impact)/.test(text2) ? "impact" : /(?:near|close to).*(?:it|an? |the )/.test(text2) ? "near" : /when.*(?:collect|catch)/.test(text2) ? "collect" : fallback;
+  function requestedForms(text2) {
+    const picks = /* @__PURE__ */ new Set();
+    for (const [match, form] of steps) if (match.test(text2)) picks.add(form);
+    if (legs.test(text2)) picks.add("leg");
+    if (wings.test(text2)) picks.add("wing");
+    if (mill.test(text2)) picks.add(/water ?wheel/.test(text2) ? "wheel" : "rotor");
+    if (village.test(text2) || /\b(?:cabin|hut|cottage)\b/.test(text2)) picks.add("cabin");
+    if (/\b(?:sprouts?|vegetables?|garden|orchard|greenhouse|crops?)\b/.test(text2)) picks.add("sprout");
+    for (const f of forms) if (new RegExp("\\b" + f + "s?\\b").test(text2)) picks.add(f);
+    return [...picks];
+  }
+  var eventFor = (text2, fallback) => /while.*(?:press|hold)|hold|press and/.test(text2) ? "hold" : /when.*(?:tap|touch)|on tap|tap to|(?:let me|i) tap/.test(text2) ? "tap" : /when.*(?:drag|moves?|walk)|while.*mov/.test(text2) ? "move" : /when.*(?:water|div\w*|submerg\w*)/.test(text2) ? "water" : /(?:bump|colli\w*|impact)/.test(text2) ? "impact" : /(?:near|close to).*(?:it|an? |the )/.test(text2) ? "near" : /when.*(?:collect|catch)/.test(text2) ? "collect" : fallback;
+  function actionFor(text2) {
+    const action = actions.find((v) => new RegExp("\\b" + v + "(?:s|ing|ping|ning)?\\b").test(text2));
+    if (action) return action;
+    if (/\b(?:rotat\w*|turning|spinning|revolve\w*)\b/.test(text2)) return "spin";
+    if (/\b(?:flapping|flutters?|glide)\b/.test(text2)) return "flap";
+    if (/\b(?:jumps?|hops?|bounce\w*)\b/.test(text2)) return "bounce";
+    if (/\b(?:bigger|larger|expand\w*|stretch\w*)\b/.test(text2)) return "grow";
+    if (/\b(?:walking|walks?|march\w*)\b/.test(text2)) return "step";
+    if (/\b(?:sways?|wag\w*|wave\w*)\b/.test(text2)) return "bend";
+    return;
+  }
   function construct(original, text2, tools, editing) {
     const s = structuredClone(original);
     s.version = 4;
@@ -316,6 +350,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
     const space = s.space ??= freshSpace();
     const a = s.nodes.find((n) => n.id === s.actor);
     const shape = a.shape.kind, kind = a.label.toLowerCase(), drawn = !!a.shape.contours;
+    const suggestions = readTools(tools) ?? [];
     const random = rng(s.seed ^ hash(kind));
     const variation = random();
     const ids = () => s.nodes.map((n) => n.id);
@@ -339,14 +374,32 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         const side = i % 2 === 0 ? -1 : 1;
         const at2 = placement(place2, i, n, side);
         if (place2 === "front" && n > 1) at2[0] = (i - (n - 1) / 2) * 0.192;
+        if (form === "ear" || form === "antenna") {
+          at2[0] = side * 0.238;
+          at2[1] = -0.427;
+        }
+        if (form === "bell" && a.label === "tree") {
+          at2[0] = n === 1 ? -0.37 : at2[0];
+          at2[1] = 0.148;
+        }
+        if (form === "drop") at2[1] -= 0.28;
         const id = add(form, at2, size, place2 === "left" ? -1 : place2 === "right" ? 1 : side);
         if (id) link(id, act, when, 1 + random() * 0.28);
       }
     };
+    const gesture = (form, def) => {
+      for (const clause of text2.split(/\s+(?:and|then|but)\s+|[;.]/)) {
+        if (requestedForms(clause).includes(form)) {
+          const event = eventFor(clause, "always");
+          if (event !== "always") return event;
+        }
+      }
+      return eventFor(text2, def);
+    };
     const isTurtle = /turtle|tortoise/.test(kind);
     const playable = !["assemble", "match", "sandbox", "stack", "balance", "jump", "machine", "build", "launch", "catch", "cannon"].includes(s.mechanic);
     const nearActor = s.nodes.filter((n) => n.id !== a.id && n.role === "actor");
-    const addOns = editing ? text2 : text2.split(/\b(?:with|wearing|carrying|carries|that|which|has|powered by)\b/).slice(1).join(" ");
+    const addOns = editing ? text2 : text2.split(/\b(?:with|wearing|carrying|carries|that|which|has|powered by|sprouts|holding|using|made of)\b/).slice(1).join(" ");
     if (!editing) {
       if (!drawn && shape === "catalog" && ["planet", "submarine", "mountain"].includes(kind)) {
         a.width = kind === "submarine" ? 106 : 94;
@@ -380,6 +433,12 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       return isScene(s) ? s : original;
     }
     if (playable) {
+      if (!editing && shape === "creature" && !drawn && kind === "ink creature") {
+        a.shape.detail = hash(text2 + ":" + s.seed) % 256;
+        const stem = ["Moon", "Thistle", "Dew", "Paper", "Cloud", "Pebble", "Fern", "Button"][hash(text2) % 8];
+        const ending = ["puff", "wisp", "hopper", "wing", "whisker", "tail"][a.shape.detail % 6];
+        s.name = stem + ending + " · " + s.name.split(" · ").at(-1);
+      }
       if (isTurtle || legs.test(text2) || !drawn && shape === "creature" && !editing && !wings.test(text2)) {
         const n = count(text2, "leg", /spider/.test(text2) ? 8 : isTurtle ? 4 : 2);
         if (!hasPart("leg")) for (let i = 0; i < n; i++) {
@@ -425,8 +484,8 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       }
       if (/\b(?:grow|grows|growing|bigger|larger)\b/.test(text2) && /draw|ink|sketch/.test(text2)) link(a.id, "grow", "ink", 0.91);
       if (/breathe|breathing/.test(text2)) link(a.id, "breathe", eventFor(text2, "always"));
-      if (/when (?:i |you )?(?:tap|touch).*?(spin|turn|grow|jump|bounce)/.test(text2)) link(a.id, /grow/.test(text2) ? "grow" : /jump|bounce/.test(text2) ? "bounce" : "spin", "tap");
-      if (mill.test(text2) && !hasPart("rotor") && !hasPart("wheel")) {
+      const linkedWheel = s.links.some((l) => l.kind === "tether" && s.nodes.some((n) => n.id === l.to && n.shape.kind === "house"));
+      if (mill.test(text2) && !linkedWheel && !hasPart("rotor") && !hasPart("wheel")) {
         const villageHere = hasPart("cabin");
         const tower = add("tower", villageHere ? [0.126, -0.657, -0.132] : [-0.432, 0.067, 0.377], villageHere ? 0.31 : 0.38);
         if (tower) {
@@ -444,11 +503,11 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       }
       const millPart = space.parts.find((p) => p.form === "rotor" || p.form === "wheel");
       const house = s.nodes.find((n) => n.shape.kind === "house");
-      if (house && /roof|greenhouse/.test(text2) && !hasPart("roof")) {
+      if (house && (/roof|greenhouse/.test(text2) || linkedWheel && mill.test(text2)) && !hasPart("roof")) {
         const roof = add("roof", [0, -0.357, 0], 1, 1, house.id);
         if (roof) link(roof, "open", millPart ? "drive" : eventFor(text2, "tap"), 1, millPart?.id ?? a.id);
       }
-      if (garden.test(text2) && (/\b(grows?|growing|vegetables?|orchard|crops?|greenhouse)\b/.test(text2) || /garden/.test(addOns)) && !hasPart("sprout") && !/draw|ink/.test(text2)) {
+      if (garden.test(text2) && (/\b(vegetables?|orchard|crops?|greenhouse|sprouts?)\b/.test(text2) || /garden/.test(addOns)) && !hasPart("sprout") && !/draw|ink/.test(text2)) {
         const n = count(text2, "(?:tree|sprout|plant)", 3 + Math.floor(variation * 3));
         for (let i = 0; i < n; i++) {
           const size = 0.21 + random() * 0.136;
@@ -459,21 +518,46 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       for (const [pattern, form, place2, action, size] of steps) {
         if (!pattern.test(addOns) || s.nodes.some((n2) => n2.shape.kind === form) || hasPart(form)) continue;
         const n = count(addOns, form, form === "tentacle" ? 8 : form === "eye" ? 2 : place2 === "pair" ? 2 : place2 === "crown" ? 4 : 1);
-        mount(form, place2, action, eventFor(text2, "hold"), size, n);
+        const target = /(?:pair|on (?:each|either) side)/.test(addOns) ? "pair" : place2;
+        const behavior = requestedForms(addOns).length === 1 ? actionFor(addOns) ?? action : action;
+        mount(form, target, behavior, gesture(form, "hold"), size, target === "pair" ? Math.max(2, n) : n);
+      }
+      if (/(?:power|drive|turn)/.test(text2) && /rain|wind|water/.test(text2)) {
+        const source = space.parts.find((p) => p.form === "drop" || p.form === "sail");
+        if (source) {
+          const control = space.rules.find((r) => r.target === source.id);
+          if (control) control.when = eventFor(text2, "hold");
+          if (!hasPart("wheel")) mount("wheel", "bottom", "spin", "drive", 0.39, 2);
+          for (const r of space.rules) if (r.when === "drive" && space.parts.some((p) => p.id === r.target && p.form === "wheel")) r.source = source.id;
+        }
+      }
+      if (!editing && shape === "creature" && !drawn) {
+        const n = count(text2, "eye", 0);
+        if (n) mount("eye", "front", "breathe", "tap", 0.174, n);
+        if (!space.parts.length || /strange|imagin|invent|myster|unknown|weird|alien|monster/.test(text2)) {
+          const bits = ["antenna", "leaf", "tentacle", "ear", "tail", "balloon", "fin"];
+          const build = (seed) => bits[(seed >>> 0) % bits.length];
+          for (let i = 0; i < 2 + s.seed % 2; i++) {
+            const f = build(hash(kind + ":" + i) ^ s.seed);
+            if (!f) continue;
+            const pos = f === "tail" ? "left" : f === "tentacle" ? "bottom" : i === 0 ? "top" : "pair";
+            mount(f, pos, f === "fin" ? "flap" : "bend", i === 0 ? "hold" : "move", 0.227 + random() * 0.207);
+          }
+        }
       }
       if (!editing && !space.parts.length && (shape === "ink" || shape === "creature" && !drawn)) {
         const form = variation < 0.33 ? "antenna" : variation < 0.67 ? "leaf" : "tentacle";
         if (s.level !== "low") mount(form, form === "tentacle" ? "bottom" : "pair", form === "leaf" ? "flap" : "bend", "move", 0.225, 2);
       }
       let last;
-      for (const tool of readTools(tools) ?? []) {
+      for (const tool of suggestions) {
         const existing = space.parts.find((p) => p.form === tool.form);
         const source = last ?? millPart?.id;
-        if (existing && tool.place !== "stack" && tool.place !== "hub") {
+        if (existing && (tool.place !== "stack" && tool.place !== "hub" || last === existing.id)) {
           last = existing.id;
           const drive = space.rules.find((r) => r.target === existing.id);
           if (!drive) link(existing.id, tool.do, tool.when === "drive" && !source ? "tap" : tool.when, 1, tool.when === "drive" ? source : void 0);
-          else if (!editing && drive.do === tool.do && drive.when === "always" && ["hold", "tap", "move"].includes(tool.when))
+          else if (!editing && drive.do === tool.do && drive.when === "always" && tool.form !== "leg" && ["hold", "tap", "move"].includes(tool.when))
             drive.when = eventFor(text2, tool.when);
           continue;
         }
@@ -492,13 +576,43 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         }
       }
     }
+    const named = (label) => {
+      const words2 = label.toLowerCase().trim().split(/[^a-z0-9]+/).filter(Boolean);
+      const mentions = (name) => words2.includes(name) || words2.includes(name + "s");
+      const part = space.parts.find((p) => mentions(p.form));
+      const node = s.nodes.find((n) => mentions(n.shape.kind) || mentions(n.label.toLowerCase()));
+      return part?.id ?? node?.id;
+    };
+    for (const clause of text2.split(/\bthen\b|[.;]/).slice(0, 5)) {
+      const m = /(?:when |while |on )?(?:i |you )?(tap|touch|hold|press|drag|move|bump|turn)(?:ing)?\s+(.{1,55}?)(?:,| to | makes? | and | causes? | so )\s*(.{2,90})/.exec(clause);
+      if (!m) continue;
+      const source = named(m[2]) ?? a.id, target = named(m[3]) ?? source;
+      const action = actionFor(m[3]) ?? (/rotat|turn/.test(m[3]) ? "spin" : /jump|hop/.test(m[3]) ? "bounce" : /rise|fly/.test(m[3]) ? "lift" : void 0);
+      if (!action) continue;
+      const when = /hold|press/.test(m[1]) ? "hold" : /move|drag/.test(m[1]) ? "move" : m[1] === "bump" ? "impact" : "tap";
+      space.rules = space.rules.filter((r) => r.target !== target || r.do !== action);
+      link(target, action, when, 1, source);
+    }
     for (const l of s.links) if (l.kind === "tether") {
       const dest = s.nodes.find((n) => n.id === l.to);
-      link(l.to, dest?.shape.kind === "gear" ? "spin" : dest?.shape.kind === "plant" ? "grow" : "lift", "tap", 0.68, l.from);
+      const moving = space.parts.find((p) => p.parent === l.to && (p.form === "roof" || p.form === "panel"));
+      if (moving) {
+        const control = space.rules.find((r) => r.target === moving.id && r.do === "open");
+        if (control) {
+          link(l.from, "spin", "tap", 1, l.from);
+          for (const rule of space.rules) if (rule === control || space.parts.some((p) => p.id === rule.target && p.form === "sprout" && p.parent === l.to)) {
+            rule.when = "drive";
+            rule.source = l.from;
+          }
+        }
+      } else link(l.to, dest?.shape.kind === "gear" ? "spin" : dest?.shape.kind === "plant" ? "grow" : "lift", "tap", 0.68, l.from);
     }
-    if (/(?:connect|link|drive|turns?|activat\w*)/.test(text2) && nearActor.length && playable) {
+    if (/(?:connect|link|drive|turns?|activat\w*)/.test(text2) && nearActor.length && playable && !/(?:tap|press|hold|touch|drag)/.test(text2)) {
       const target = nearActor[0];
       link(target.id, /grow/.test(text2) ? "grow" : /lift|rise/.test(text2) ? "lift" : "spin", eventFor(text2, "tap"), 1, a.id);
+    }
+    if (!editing && s.space?.rules.length && a.motion.every((m) => m.kind === "drift" || m.kind === "float") && !s.space.rules.some((r) => r.when === "always") && !/float|drift|sail|swim/.test(text2)) {
+      a.motion = [];
     }
     if (isScene(s)) return s;
     return original;
@@ -587,14 +701,14 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
   }
   function mechanicFor(text2, actor, legacy, previous, seed) {
     const explicit = [
-      [/house.*(?:water ?wheel|mill)|(?:mill|water ?wheel).*house/, "drift"],
       [/physics|playground|sandbox|experiment with gravity/, "sandbox"],
       [/launch|liftoff|lift.?off|blast.?off|thrust|(?:rocket|spacecraft).{0,22}(?:flight|higher|fly)/, "launch"],
       [/assemble|put .{0,18} together|jigsaw|fit .{0,14}pieces|puzzle/, "assemble"],
       [/\b(?:add another room|build (?:a |the )?house|expand (?:the |this )?hous|build rooms)/, "build"],
       [/\b(?:avoid|dodge|weave|obstacles?)\b/, "dodge"],
       [/\brace\b|time trial/, "race"],
-      [/\b(?:steer|pilot|drive|navigat\w*)\b/, "steer"],
+      [/house.*(?:wheel|mill|gear)|(?:mill|wheel|gear).*house/, "drift"],
+      [/\b(?:steer|pilot|drive(?!s? (?:a |the )?(?:gear|plant|wheel|motor|sprout))|navigat\w*)\b/, "steer"],
       [/\b(?:collect|gather|gathering)\b|treasure hunt/, "collect"],
       [/\b(?:jump|hop|leap)\b/, "jump"],
       [/\b(?:catch|falling)\b/, "catch"],
@@ -606,6 +720,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       [/\b(?:sail|sails|sailing)\b/, "sail"],
       [/\b(?:swim|swimming|underwater)\b/, "swim"],
       [/\b(?:flap|flying|fly|soar|soaring)\b/, "flock"],
+      [/powered by|(?:with|has|carrying).*?(?:garden|house|bell|waterwheel|propeller|village)/, "drift"],
       [/\b(?:pet|playable character|bring .* to life|follow me)\b/, "pet"],
       [/machine.*(?:tap|touch|spin|move)|(?:tap|touch).*(?:machine|gears)|turn.*(?:gears|wheel)|build (?:a |an )?(?:machine|robot)/, "machine"]
     ];
@@ -865,6 +980,28 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         actor.motion = [];
         actor.ink = "light";
         const pieces2 = [];
+        if (kind === "assemble" && actor.shape.contours) {
+          const horizontal = actor.width > actor.height;
+          const slots = actor.width > 60 && actor.height > 60 ? 2 : 4;
+          const nx = slots === 2 ? 2 : horizontal ? 4 : 1, ny = 4 / nx;
+          const w = actor.width / nx, h = actor.height / ny;
+          const order = [0, 1, 2, 3];
+          for (let i = 3; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+          }
+          for (let i = 0; i < 4; i++) {
+            const pick2 = order[i];
+            const piece = add("Ink fitting", "block", "piece", [41 + pick2 % 2 * 57, 65 + Math.floor(pick2 / 2) * 76]);
+            piece.width = round(Math.max(3, w));
+            piece.height = round(Math.max(3, h));
+            piece.controls = ["snap"];
+            piece.socket = [round(actor.x + (i % nx + 0.5 - nx / 2) * w), round(actor.y + (Math.floor(i / nx) + 0.5 - ny / 2) * h)];
+            pieces2.push(piece);
+          }
+          stage2("fit", pieces2, 4);
+          break;
+        }
         const fragments = ["nose", "cabin", "fins", "motor"];
         const parts = kind === "build" ? ["room", "room", "room"] : actor.shape.kind === "rocket" ? ["rocket", "rocket", "rocket", "rocket"] : ["block", "ellipse", "wing", "wheel"];
         for (let i = 0; i < parts.length; i++) {
@@ -1101,7 +1238,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const added = /* @__PURE__ */ new Set();
       for (const phrase of phrases) {
         const item = interpretName(phrase);
-        if (!item || added.has(item.label)) continue;
+        if (!item || added.has(item.label) || /village|people live|windmill|water ?wheel|mountain.*(?:back|top)/.test(phrase)) continue;
         added.add(item.label);
         const anchor = /(?:next to|beside|above|below|of) (.+)/.exec(phrase)?.[1];
         commands.push({ type: "add", label: item.label, position: place(room ? text2 : phrase), attached: item.shape === "wing" || item.shape === "wheel" || /\battach\b/.test(text2), anchor: anchor ? find(anchor)?.id : void 0 });
@@ -1127,24 +1264,36 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const scene = applyCommands(prior, commands);
     const modified = scene === prior ? structuredClone(prior) : scene;
     const primary = rootNode(modified);
-    if (/turn.*(?:game|playable)|let.*(?:play|steer)|make.*(?:a game|playable)|(?:try|switch to).*(?:collect|explore|dodge|sail|swim)|\b(?:launch|steer|swim|assemble|dodge|race|fly)\b/.test(text2) && !commands.some((c) => c.type === "power")) {
+    if (/turn.*(?:game|playable)|let.*(?:play|steer)|make.*(?:a game|playable)|(?:try|switch to).*(?:collect|explore|dodge|sail|swim)|\b(?:launch|steer|swim|assemble|puzzle|dodge|race|fly)\b/.test(text2) && !commands.some((c) => c.type === "power")) {
       const desired = mechanicFor(text2, concept(actor.label), intent.legacy, void 0, intent.seed);
       if (modified.mechanic !== desired && intent.level !== "low") {
         modified.mechanic = desired;
         modified.activity = gameKinds.has(desired) ? "game" : "animation";
         modified.level = intent.level;
+        const keep = modified.nodes.filter((n) => n.role === "actor" || n.role === "decoration" || n.shape.contours || modified.space?.marks.some((m) => m.on === n.id) || modified.space?.parts.some((p2) => p2.parent === n.id));
+        const ids = new Set(keep.map((n) => n.id));
+        modified.nodes = keep;
+        modified.links = modified.links.filter((l) => ids.has(l.from) && ids.has(l.to));
+        if (modified.space) prune(modified.space, [...ids]);
+        primary.ink = "ink";
+        primary.body = { type: "fixed", gravity: 0, bounce: 0.45 };
+        modified.camera = "side";
+        modified.environment = settingFor(text2, concept(actor.label), desired, intent.legacy);
+        if (desired === "assemble" && modified.space) modified.space.turn = 0;
         const p = [primary.x, primary.y];
         const before = new Set(modified.nodes.map((n) => n.id));
         const temp = { ...modified, nodes: [], links: [], stages: [] };
         support(temp, primary, text2);
-        if (modified.mechanic !== "launch") {
+        if (!["launch", "build", "assemble", "match"].includes(modified.mechanic)) {
           primary.x = p[0];
           primary.y = p[1];
         }
+        if (temp.nodes.length + modified.nodes.length > MAX_OBJECTS) return prior;
         const remap = /* @__PURE__ */ new Map([[primary.id, primary.id]]);
         for (const item of temp.nodes.slice(0, MAX_OBJECTS - modified.nodes.length)) {
           const old = item.id;
           if (before.has(item.id)) item.id = newId(modified, item.shape.kind);
+          before.add(item.id);
           remap.set(old, item.id);
           modified.nodes.push(item);
         }
@@ -1252,20 +1401,37 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const objects = intent.sketch?.objects ?? [];
     const drawnConcept = (object) => captionConcept(intent.sketch, object) ?? (object.label ? interpretName(object.label) : void 0);
     const recognized = explicit && objects.find((object) => drawnConcept(object)?.shape === explicit.shape) || objects.find((object) => captionConcept(intent.sketch, object)) || explicit && objects.find((object) => object.candidates.some((candidate) => interpretName(candidate.label)?.shape === explicit.shape && candidate.p > 0.15)) || [...objects].sort((a, b) => Number(Boolean(drawnConcept(b))) - Number(Boolean(drawnConcept(a))) || b.span[0] * b.span[1] - a.span[0] * a.span[1])[0];
-    const sketchName = recognized ? drawnConcept(recognized) : void 0;
+    const linked = intent.sketch?.arrows.find((l) => l.fromObject !== void 0 && l.toObject !== void 0);
+    const drivenHouse = !!linked && /house|greenhouse/.test(text2) && /wheel|gear|mill/.test(text2);
+    const focus = drivenHouse ? objects[linked.toObject] ?? recognized : recognized;
+    const sketchName = focus ? drawnConcept(focus) : void 0;
     const inferred = concept(intent.legacy.subject);
     const preserved = intent.prior && !isScene(intent.prior) && !explicit ? concept(intent.prior.subject) : void 0;
-    const original = explicit ?? sketchName ?? preserved ?? (recognized ? { label: "Ink creature", shape: "ink" } : inferred);
+    const original = drivenHouse ? concept("house") : explicit ?? sketchName ?? preserved ?? (recognized ? { label: "Ink creature", shape: "ink" } : inferred);
+    if (!recognized && original.shape === "creature" && original.label !== "creature" && !explicit) {
+      original.label = "Ink creature";
+    }
     const drawnShore = original.shape === "boat" && /\bislands?\b/.test(text2) && objects.some((object) => object !== recognized && shoreShape(object));
-    const scene = buildInitial(intent, original, recognized, text2, drawnShore);
-    mergeSketch(scene, intent.sketch, recognized, false, 0, drawnShore);
+    const scene = buildInitial(intent, original, focus, text2, drawnShore);
+    mergeSketch(scene, intent.sketch, focus, false, 0, drawnShore);
+    if (drivenHouse) {
+      const incoming = scene.links.find((l) => l.kind === "tether" && l.to === scene.actor);
+      const wheel = scene.nodes.find((n) => n.id === incoming?.from);
+      if (wheel) {
+        wheel.shape.kind = "wheel";
+        wheel.label = "Wheel";
+        wheel.role = "actor";
+        wheel.motion = [];
+        wheel.controls = scene.level === "low" ? ["drag"] : ["drag", "pulse"];
+      }
+    }
     if (drawnShore) clearHarborMarkers(scene);
     const actor = rootNode(scene);
     const extensions = stripped.split(/\b(?:next to|beside|with|and|near|chases|follows|carries)\b/).slice(1, 5);
     const edits = [];
     for (const [index, part] of extensions.entries()) {
       const item = interpretName(part);
-      if (!item || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label) && scene.nodes.some((n) => n.label === item.label)) continue;
+      if (!item || drivenHouse && ["house", "gear", "wheel"].includes(item.shape) || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label) && scene.nodes.some((n) => n.label === item.label)) continue;
       const position = place(part) !== "right" ? place(part) : index % 2 === 0 ? "right" : "left";
       if (item.shape === "wing" || item.shape === "wheel") edits.push({ type: "add", label: item.label, position, attached: true });
       else if (!scene.nodes.some((node) => node.label === item.label && node.role === "actor")) {
@@ -1303,6 +1469,450 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const recent = rotation.get(scene.subject) ?? [];
     rotation.set(scene.subject, [scene.mechanic, ...recent.filter((item) => item !== scene.mechanic)].slice(0, 2));
     if (rotation.size > 48) rotation.delete(rotation.keys().next().value ?? "");
+  }
+
+  // src/engine/geometry.ts
+  var palette = { paper: "#fff", light: "#e4e4e2", gray: "#a1a29f", dark: "#585956", ink: "#222321" };
+  var dot = (c, x, y, color, size = 1) => {
+    c.fillStyle = color;
+    c.fillRect(Math.round(x), Math.round(y), size, size);
+  };
+  function line(c, start2, end, color, size = 1) {
+    c.fillStyle = color;
+    let x = Math.round(start2[0]), y = Math.round(start2[1]);
+    const ex = Math.round(end[0]), ey = Math.round(end[1]);
+    const dx = Math.abs(ex - x), dy = -Math.abs(ey - y), sx = x < ex ? 1 : -1, sy = y < ey ? 1 : -1;
+    let error = dx + dy;
+    while (true) {
+      c.fillRect(x, y, size, size);
+      if (x === ex && y === ey) break;
+      const change = 2 * error;
+      if (change >= dy) {
+        error += dy;
+        x += sx;
+      }
+      if (change <= dx) {
+        error += dx;
+        y += sy;
+      }
+    }
+  }
+  function stroke(c, points, color, size = 1, closed2 = false) {
+    for (let i = 1; i < points.length; i++) line(c, points[i - 1], points[i], color, size);
+    if (closed2 && points.length > 2) line(c, points.at(-1), points[0], color, size);
+  }
+  function polygon(c, points, fill, edge) {
+    if (points.length < 3) return;
+    const minY = Math.ceil(Math.min(...points.map((p) => p[1]))), maxY = Math.floor(Math.max(...points.map((p) => p[1])));
+    c.fillStyle = fill;
+    for (let y = minY; y <= maxY; y++) {
+      const hits = [];
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        if (a[1] <= y && b[1] > y || b[1] <= y && a[1] > y) hits.push(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]));
+      }
+      hits.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < hits.length; i += 2) {
+        const x = Math.ceil(hits[i]);
+        c.fillRect(x, y, Math.max(1, Math.floor(hits[i + 1]) - x + 1), 1);
+      }
+    }
+    if (edge) stroke(c, points, edge, 1, true);
+  }
+  function oval(x, y, w, h, segments = 28) {
+    return Array.from({ length: segments }, (_, i) => {
+      const angle = i / segments * Math.PI * 2;
+      return [x + Math.cos(angle) * w, y + Math.sin(angle) * h];
+    });
+  }
+  var arch = (x, y, w, h) => {
+    const top = Array.from({ length: 9 }, (_, i) => [x + Math.cos(Math.PI + i * Math.PI / 8) * w, y + Math.sin(Math.PI + i * Math.PI / 8) * h]);
+    return [...top, [x + w, y + h], [x - w, y + h]];
+  };
+  function regPoly(r, count2, phase = 0, x = 0, y = 0) {
+    return Array.from({ length: count2 }, (_, i) => [x + r * Math.cos(i / count2 * Math.PI * 2 + phase), y + r * Math.sin(i / count2 * Math.PI * 2 + phase)]);
+  }
+  function smooth(points, close) {
+    if (points.length < 3) return points;
+    const next = [];
+    if (!close) next.push(points[0]);
+    for (let i = 0; i < points.length - Number(!close); i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      next.push([a[0] * 0.77 + b[0] * 0.23, a[1] * 0.77 + b[1] * 0.23], [a[0] * 0.23 + b[0] * 0.77, a[1] * 0.23 + b[1] * 0.77]);
+    }
+    if (!close) next.push(points.at(-1));
+    return next;
+  }
+  function drawBody(c, s, b, center2, ghost = false) {
+    const spec = b.spec, w = spec.width * 0.01 * b.scale * b.shapeX, h = spec.height * 0.01 * b.scale * b.shapeY;
+    const sin = Math.sin(b.angle), co = Math.cos(b.angle);
+    const a = spec.shape.detail, seed = a * 2654435761 >>> 0;
+    const [mx, my] = center2;
+    const temper = ghost ? palette.light : palette[spec.ink], edge = ghost ? "#bebfbb" : spec.ink === "ink" ? palette.ink : spec.ink === "light" ? palette.gray : palette.dark;
+    const shadow = ghost ? palette.paper : palette.light;
+    const f = (p) => [mx + p[0] * w * co - p[1] * h * sin, my + p[0] * w * sin + p[1] * h * co];
+    const shape = (points, fill = temper, outline = edge) => polygon(c, points.map(f), fill, outline);
+    const trace = (points, color = edge, weight = 1) => stroke(c, points.map(f), color, weight);
+    const ellipse = (x, y, rx, ry, fill = temper, outline = edge) => shape(oval(x, y, rx, ry), fill, outline);
+    const box = (x, y, width2, height2, fill = temper, outline = edge) => shape([[x, y], [x + width2, y], [x + width2, y + height2], [x, y + height2]], fill, outline);
+    const pin = (x, y, color = palette.paper, size = 1) => {
+      const [ax, ay] = f([x, y]);
+      dot(c, ax, ay, color, size);
+    };
+    const contours = spec.shape.contours;
+    if (contours?.length && (s.recipe.source.vision?.endsWith("+ink-2") || spec.id.startsWith("drawn-"))) {
+      const living = spec.motion.some((m) => m.kind === "swim" || m.kind === "flap") && b.active && !s.quiet;
+      const wave = living ? Math.sin(b.phase * 8) * (s.reduced ? 1.4 : 9) : 0;
+      const paths = contours.map((points) => {
+        const closed2 = points.length >= 4 && Math.hypot(points[0][0] - points.at(-1)[0], points[0][1] - points.at(-1)[1]) < 0.32;
+        const area = Math.abs(points.reduce((sum, [x, y], i) => {
+          const [u, v] = points[(i + 1) % points.length];
+          return sum + x * v - y * u;
+        }, 0));
+        const pixels = points.map(([x, y]) => [x * 48, y * 48 + Math.max(0, Math.abs(x) - 0.46) * wave]);
+        return { points: pixels, closed: closed2, area };
+      }).sort((a2, b2) => Number(b2.closed) - Number(a2.closed) || b2.area - a2.area);
+      for (const [index, path] of paths.entries()) {
+        if (path.closed) shape(path.points, index === 0 && spec.shape.kind !== "island" ? palette.paper : shadow);
+        else trace(path.points, edge, index === 0 ? 2 : 1);
+      }
+      if (spec.shape.kind === "rocket" && s.actor === b && s.thrust) {
+        const y = Math.min(48, Math.max(...paths[0].points.map((p) => p[1])));
+        const flame = 12 + Math.sin(s.t * 24) * 3;
+        shape([[-9, y], [-5, y + flame * 0.6], [0, y + flame], [6, y + flame * 0.45], [9, y]], shadow);
+      }
+      return;
+    }
+    switch (spec.shape.kind) {
+      case "rocket": {
+        const fragment = spec.shape.fragment;
+        if (fragment === "nose") {
+          shape([[-45, 48], [-40, 9], [-24, -24], [0, -49], [26, -25], [43, 9], [45, 48]], temper);
+          trace([[-35, 33], [34, 33]], shadow);
+          break;
+        }
+        if (fragment === "cabin") {
+          box(-43, -47, 86, 92, palette.paper);
+          box(31, -46, 11, 91, shadow, "");
+          ellipse(0, -9, 21, 18, edge);
+          ellipse(-2, -11, 10, 8, palette.gray);
+          pin(-8, -14, palette.paper, 2);
+          break;
+        }
+        if (fragment === "fins") {
+          shape([[-48, 46], [-39, 4], [-24, -26], [-24, -47], [24, -47], [24, -26], [39, 4], [48, 44], [23, 34], [0, 40], [-23, 34]], temper);
+          box(-24, -46, 48, 80, palette.paper);
+          trace([[-28, 19], [28, 19]], palette.gray);
+          break;
+        }
+        if (fragment === "motor") {
+          shape([[-33, -45], [33, -45], [48, 45], [-48, 45]], temper);
+          trace([[-37, 21], [37, 21]], shadow);
+          break;
+        }
+        const nose = clamp(a % 13 - 2, 2, 9), fins = a >= 2 && a <= 5 ? a : 2;
+        const highest = spec.shape.contours?.flat().reduce((point2, current) => !point2 || current[1] < point2[1] ? current : point2, void 0);
+        const tip = clamp((highest?.[0] ?? (a % 9 - 4) * 0.02) * 27, -18, 18);
+        const hull = [[-23, 30], [-25, -11], [-21, -27], [-11 + tip * 0.48, -42], [tip, -50], [11 + tip * 0.48, -42], [21, -27], [25, -11], [23, 30], [14, 35], [-14, 35]];
+        for (const sign of [-1, 1]) shape([[sign * 18, 8], [sign * 40, 21], [sign * (45 + nose * 0.35), 40], [sign * 20, 34]], temper);
+        shape(hull, palette.paper);
+        shape([[tip, -49], [11 + tip * 0.48, -42], [21, -27], [25, -11], [23, 30], [13, 34], [14, -14], [8, -36]], shadow, "");
+        shape([[-23, -15], [-19, -30], [-11 + tip * 0.48, -42], [tip, -50], [11 + tip * 0.48, -42], [19, -30], [23, -15]], temper);
+        trace([[-23, -11], [24, -11]]);
+        shape([[-12, 35], [12, 35], [18, 45], [-18, 45]], temper);
+        if (fins >= 3) shape([[0, 11], [-7, 35], [0, 42], [7, 35]], shadow);
+        if (fins >= 4) for (const sign of [-1, 1]) trace([[sign * 28, 24], [sign * 39, 37]], shadow, 2);
+        ellipse(0, 0, 11, 8, edge);
+        ellipse(-1, -1, 6, 4, ghost ? palette.paper : palette.gray);
+        pin(-3, -2, palette.paper, 2);
+        trace([[-21, 21], [20, 21]], palette.gray);
+        for (const side of [-1, 1]) pin(17 * side, 26, edge);
+        if (s.thrust && s.actor === b) {
+          const tail = 46 + 8 + Math.sin(s.t * 24) * 3;
+          shape([[-12, 44], [-9, 53], [0, tail + 12], [8, 53], [12, 44]], palette.light, edge);
+          trace([[-4, 46], [0, tail], [5, 46]], palette.gray);
+        }
+        break;
+      }
+      case "boat":
+        if (s.recipe.camera === "overhead") {
+          shape([[0, -50], [-20, -30], [-31, 18], [-24, 42], [0, 49], [24, 42], [31, 18], [20, -30]], palette.paper);
+          shape([[0, -40], [-12, -21], [-18, 20], [-13, 33], [0, 39], [13, 33], [18, 20], [12, -21]], shadow);
+          trace([[0, -40], [0, 31]], edge);
+          trace([[-20, 12], [20, 12]], edge);
+          pin(-6, 33, edge);
+          pin(6, 33, edge);
+          break;
+        }
+        shape([[-49, 22], [43, 21], [31, 41], [-30, 43], [-41, 36]], temper);
+        shape([[-42, 31], [36, 30], [32, 35], [-37, 36]], palette.gray, "");
+        trace([[-7, 22], [-7, -46]], edge, 2);
+        shape([[-8, -41], [-8, 17], [-43, 18], [-26, -10]], palette.paper);
+        shape([[-4, -31], [13, -24], [30, 13], [-4, 16]], shadow);
+        trace([[-28, 8], [-10, 5]], palette.gray);
+        shape([[-7, -46], [14, -45], [9, -36], [-7, -38]], temper);
+        if (/pirate/.test(spec.label)) {
+          for (let i = -2; i <= 2; i++) pin(i * 12 + 4, 27, palette.paper, 2);
+        } else trace([[16, 15], [34, 21]], edge);
+        break;
+      case "fish": {
+        const tail = Math.sin(b.phase * 8) * 12 * (s.reduced ? 0.13 : s.quiet ? 0 : 1);
+        const depth = 26 + a % 11;
+        shape([[-25, 0], [-49, -27 + tail], [-44, 0], [-51, 28 + tail], [-20, 7]], shadow);
+        shape([[-40, -5], [-26, -18], [-8, -depth], [17, -depth], [37, -19], [48, 0], [41, 17], [21, depth + 1], [-8, depth - 1], [-26, 20]], palette.paper);
+        shape([[-23, 19], [-9, 25], [15, 23], [38, 11], [41, 18], [20, 32], [-9, 30]], shadow, "");
+        shape([[-17, -23], [-7, -43], [11, -47], [16, -32]], shadow);
+        shape([[3, 11], [-5, 26], [18, 17], [19, 9]], shadow);
+        trace([[25, -16], [20, -4], [22, 10]], edge);
+        ellipse(32, -7, 5, 5, temper);
+        pin(30, -9, palette.paper);
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+          const x = -14 + i * 7, y = -8 + j * 11;
+          trace([[x, y - 3], [x + 3, y], [x, y + 3]], palette.gray);
+        }
+        break;
+      }
+      case "house":
+      case "room": {
+        const room = spec.shape.kind === "room";
+        const ridge = room ? 27 : 41, roof = room ? -31 : -47;
+        box(-43, -7, 86, 53, palette.paper);
+        const pitch = a % 12 - 6;
+        shape([[-50, -7], [-ridge, -22], [room ? 0 : pitch, roof], [ridge, -22], [50, -7], [42, -4], [-43, -4]], temper);
+        trace([[-45, -6], [room ? 0 : pitch, roof + 5], [43, -6]], palette.gray);
+        for (let i = 0; i < 3; i++) {
+          const y = -10 - i * 7, inset = 9 + i * 8;
+          trace([[-40 + inset, y], [40 - inset, y]], palette.gray);
+        }
+        if (!room) box(24, -40, 9, 19, shadow);
+        shape(arch(0, 22, 10, 22), shadow);
+        pin(4, 33, edge);
+        const windows = room ? [-26, 26] : [-27, 27];
+        for (const x of windows) {
+          box(x - 8, 5, 16, 16, shadow);
+          trace([[x, 5], [x, 22]], edge);
+          trace([[x - 8, 13], [x + 8, 13]], edge);
+        }
+        trace([[-50, 46], [50, 46]], edge);
+        break;
+      }
+      case "machine":
+        shape([[-48, -41], [43, -41], [49, -31], [49, 38], [39, 44], [-41, 44], [-49, 37], [-49, -32]], shadow);
+        box(-43, -35, 85, 58, palette.paper);
+        box(-40, 26, 80, 13, temper);
+        trace([[-40, 31], [40, 31]], palette.gray);
+        for (const x of [-43, 43]) for (const y of [-34, 33]) pin(x, y, edge, 2);
+        ellipse(28, 31, 6, 4, b.active ? palette.paper : palette.gray);
+        trace([[-25, 44], [-28, 49], [-38, 49]], edge, 2);
+        trace([[25, 44], [28, 49], [38, 49]], edge, 2);
+        break;
+      case "gear":
+      case "wheel": {
+        const gear = spec.shape.kind === "gear", teeth = gear ? 9 + a % 5 : 12;
+        const radius = Array.from({ length: teeth * 4 }, (_, i) => i % 4 === 1 || i % 4 === 2 ? 48 : 37);
+        const outline = regPoly(1, radius.length).map((point2, i) => [point2[0] * radius[i], point2[1] * radius[i]]);
+        shape(outline, temper);
+        ellipse(0, 0, 29, 29, palette.paper);
+        for (let i = 0; i < 5; i++) {
+          const deg = i * Math.PI * 2 / 5, x = Math.cos(deg), y = Math.sin(deg);
+          trace([[x * 9, y * 9], [x * 28, y * 28]], edge, 2);
+        }
+        ellipse(0, 0, 11, 11, shadow);
+        break;
+      }
+      case "car":
+        if (s.recipe.camera === "overhead") {
+          shape([[-27, -46], [26, -46], [36, -32], [34, 41], [-34, 41], [-36, -31]], palette.paper);
+          box(-24, -31, 48, 19, shadow);
+          box(-23, 14, 46, 13, shadow);
+          for (const x of [-44, 34]) for (const y of [-34, 25]) box(x, y, 10, 15, temper);
+        } else {
+          shape([[-50, 5], [-31, -7], [-17, -28], [15, -29], [31, -10], [47, -5], [49, 21], [-46, 21]], shadow);
+          shape([[-24, -9], [-13, -22], [13, -22], [23, -9]], palette.paper);
+          for (const x of [-30, 29]) {
+            ellipse(x, 22, 14, 18, temper);
+            ellipse(x, 22, 6, 7, palette.gray);
+          }
+        }
+        break;
+      case "island":
+      case "rock": {
+        const island = spec.shape.kind === "island", random = rng(seed);
+        const coast = regPoly(island ? 45 : 42, 18).map(([x, y]) => [x * (0.8 + random() * 0.27), y * (0.75 + random() * 0.31)]);
+        shape(coast, island ? palette.light : palette.gray);
+        const inner = coast.map(([x, y]) => [x * 0.8, y * 0.79]);
+        if (island) {
+          shape(inner, palette.paper, palette.gray);
+          for (let i = 0; i < 20; i++) {
+            const x = random() * 58 - 29, y = random() * 48 - 24;
+            pin(x, y, i % 4 === 0 ? palette.dark : palette.gray);
+          }
+          for (const [x, y] of [[-20, -3], [0, 10], [16, -14]]) {
+            trace([[x - 8, y + 7], [x, y - 9], [x + 6, y + 7], [x - 8, y + 7]], edge);
+            trace([[x, y + 3], [x, y + 11]], palette.gray);
+          }
+        } else {
+          trace([[-34, 6], [-14, -22], [5, -29], [27, -17], [34, 3]], shadow);
+          trace([[-27, 19], [-5, 13], [8, 23], [23, 16]], edge);
+        }
+        break;
+      }
+      case "wing": {
+        const sweep = Math.sin(b.phase * 7) * 10 * (s.reduced ? 0.12 : 1);
+        shape([[45, -5], [24, -24], [-19, -38 + sweep], [-47, -32 + sweep], [-31, -15], [-43, -12], [-21, 1], [-34, 8], [-5, 25], [37, 18]], palette.paper);
+        for (let i = 0; i < 3; i++) trace([[22, 8], [-8 - i * 7, -5 + i * 12]], palette.gray);
+        break;
+      }
+      case "star": {
+        const corners = regPoly(1, 10, -Math.PI / 2).map((point2, i) => [point2[0] * (i % 2 ? 19 : 46), point2[1] * (i % 2 ? 19 : 46)]);
+        shape(corners, b.reached ? palette.light : palette.paper);
+        pin(0, 0, edge);
+        break;
+      }
+      case "flag":
+        trace([[0, 46], [0, -45]], edge, 2);
+        shape([[0, -45], [44, -34], [0, -11]], b.reached ? palette.light : temper);
+        trace([[-18, 46], [19, 46]], palette.gray);
+        break;
+      case "ball":
+      case "ellipse":
+        ellipse(0, 0, 45, 45, palette.paper);
+        trace([[-37, 16], [-26, 29], [-1, 38], [20, 31], [35, 16]], palette.gray);
+        ellipse(-14, -20, 9, 6, shadow, "");
+        break;
+      case "ring":
+        if (b.reached) {
+          trace([[-29, 1], [-8, 22], [31, -20]], palette.gray);
+          break;
+        }
+        stroke(c, oval(0, 0, 43, 43).map(f), edge, 1, true);
+        stroke(c, oval(0, 0, 30, 30).map(f), palette.gray, 1, true);
+        pin(0, 0, palette.gray);
+        break;
+      case "block":
+        box(-46, -42, 92, 84, shadow);
+        shape([[-46, -42], [-30, -26], [34, -26], [46, -42]], palette.paper);
+        trace([[34, -26], [34, 42]], palette.gray);
+        break;
+      case "ramp":
+        shape([[-48, 43], [47, -47], [47, 43]], shadow);
+        trace([[-27, 34], [33, -21], [33, 34], [-27, 34]], palette.gray);
+        break;
+      case "plant": {
+        const wave = Math.sin(b.phase * 2) * 9 * (s.reduced ? 0.1 : 1);
+        trace([[0, 45], [-6, 15], [7, -14], [wave, -47]], edge, 1);
+        for (let i = 0; i < 4; i++) {
+          const y = 28 - i * 18, sign = i % 2 ? 1 : -1, offset = sign * (25 - i * 2) + wave * (i / 4);
+          shape([[0, y], [offset * 0.45, y - 14], [offset, y - 20], [offset * 0.65, y - 4], [0, y]], shadow);
+        }
+        break;
+      }
+      case "ink":
+      case "creature": {
+        const wingRate = b.active && spec.motion.some((m) => m.kind === "flap") ? Math.sin(b.phase * 8) * 11 * (s.reduced ? 0.13 : 1) : 0;
+        const points = spec.shape.contours;
+        if (spec.shape.kind === "creature" || spec.motion.some((m) => m.kind === "flap")) {
+          for (const sign of [-1, 1]) shape([[0, -8], [sign * 20, -29], [sign * 43, -36 + wingRate], [sign * 49, -15 + wingRate], [sign * 25, 17], [0, 13]], shadow);
+        }
+        if (points?.length) for (const [i, contour] of points.entries()) {
+          const scaled = contour.map(([x, y]) => [x * 44, y * 45]);
+          const first = scaled[0], end = scaled.at(-1);
+          const closed2 = Boolean(first && end && Math.hypot(first[0] - end[0], first[1] - end[1]) < 22);
+          const curved = smooth(scaled, closed2);
+          if (closed2 && curved.length >= 4) shape(curved, i % 2 ? shadow : palette.paper);
+          else trace(curved, edge, i === 0 ? 2 : 1);
+        }
+        else {
+          const crest = a % 3;
+          const contour = [[-35, -12], [-28, -27], [-17, -21], [-8, -30], [0, crest === 1 ? -49 : -40], [15, -21], [29, -28], [37, -11], [35, 20], [16, 39], [-14, 37], [-34, 21]];
+          shape(smooth(contour, true), palette.paper);
+          if (crest === 2) {
+            trace([[-25, -28], [-32, -46], [-39, -49]], edge, 2);
+            trace([[25, -28], [32, -46], [40, -46]], edge, 2);
+          }
+          if (crest !== 1) trace([[30, 27], [44, 36], [53, 25], [49, 18]], edge, 2);
+          for (let i = 0; i < 3 + crest; i++) pin(-15 + i * 8, 22 + i % 2 * 4, palette.gray);
+          trace([[-27, 26], [-24, 41], [-34, 45]], edge, 2);
+          trace([[26, 26], [24, 42], [33, 46]], edge, 2);
+        }
+        const blink = Math.sin(b.phase * 0.73) > 0.989;
+        for (const x of [-13, 13]) {
+          if (blink) trace([[x - 6, -5], [x + 6, -5]], edge);
+          else {
+            ellipse(x, -5, 7, 9, temper);
+            pin(x - 3, -9, palette.paper, 2);
+          }
+        }
+        trace([[-6, 10], [0, 13], [6, 10]], edge);
+        break;
+      }
+      case "catalog":
+        if (spec.shape.block !== void 0) Catalog.draw(c, spec.shape.block, mx, my, Math.min(102, Math.max(spec.width, spec.height) * b.scale));
+        break;
+    }
+  }
+
+  // src/engine/trails.ts
+  function addTrail(scene, paths) {
+    if (!scene.space || scene.level === "low") return;
+    const candidate = structuredClone(scene), trails = candidate.space.trails ??= [];
+    const old = trails.length;
+    for (const path of paths.slice(0, 80)) {
+      if (trails.length >= 4) break;
+      const line2 = [];
+      for (const [x, y] of path.slice(0, 6e3)) {
+        if (x < 0 || y < 0 || x >= 320 || y >= 192) continue;
+        const p = [round(x, 10), round(y, 10)];
+        if (!line2.length || distance(line2.at(-1), p) > 2) line2.push(p);
+      }
+      if (line2.length < 2) continue;
+      const n = Math.min(48, line2.length);
+      trails.push(Array.from({ length: n }, (_, i) => line2[Math.round(i * (line2.length - 1) / (n - 1))]));
+    }
+    return trails.length > old && isScene(candidate) ? candidate : void 0;
+  }
+  function segment(p, a, b) {
+    const x = b[0] - a[0], y = b[1] - a[1], size = x * x + y * y;
+    const u = clamp(((p[0] - a[0]) * x + (p[1] - a[1]) * y) / Math.max(1e-4, size), 0, 1);
+    const q = [a[0] + x * u, a[1] + y * u];
+    return { u, q, r: distance(p, q) };
+  }
+  function course(s, b) {
+    const trails = s.recipe.space?.trails;
+    if (!trails || s.pointer || s.target || s.quiet || s.mechanic === "launch" || b.spec.socket || b.spec.body.type === "dynamic") return;
+    let nearest = 22, to;
+    for (const path of trails) {
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], c = path[i], p = [b.x, b.y];
+        const { r, u } = segment(p, a, c);
+        if (r >= nearest || distance(p, path.at(-1)) < 2.1) continue;
+        nearest = r;
+        to = (u > 0.7 || distance(p, c) < 2) && i < path.length - 1 ? path[i + 1] : c;
+      }
+    }
+    return to;
+  }
+  function onShore(p, shore, radius) {
+    const spec = shore.spec;
+    const path = spec.shape.contours?.[0];
+    if (!path || path.length < 3) return false;
+    let prev = [shore.x + path.at(-1)[0] * spec.width / 2, shore.y + path.at(-1)[1] * spec.height / 2], inside = false;
+    for (const [x, y] of path) {
+      const q = [shore.x + x * spec.width / 2, shore.y + y * spec.height / 2];
+      if (segment(p, prev, q).r <= radius) return true;
+      if (prev[1] > p[1] !== q[1] > p[1] && p[0] < (q[0] - prev[0]) * (p[1] - prev[1]) / (q[1] - prev[1]) + prev[0]) inside = !inside;
+      prev = q;
+    }
+    return inside;
+  }
+  function drawTrails(c, s) {
+    for (const path of s.recipe.space?.trails ?? []) {
+      stroke(c, path, "#d4d4d4");
+      const a = path.at(-1), b = path.at(-2), dir = Math.atan2(a[1] - b[1], a[0] - b[0]);
+      for (const sign of [-1, 1]) stroke(c, [a, [a[0] - 5 * Math.cos(dir + 0.58 * sign), a[1] - 5 * Math.sin(dir + 0.58 * sign)]], "#888");
+      const i = Math.floor(s.t * 7) % path.length;
+      if (!s.reduced) dot(c, path[i][0], path[i][1], "#aaa", 2);
+    }
   }
 
   // src/engine/behavior.ts
@@ -1426,10 +2036,13 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
   }
   function isResting(s) {
     if (!s.recipe.space) return s.quiet;
-    if (s.pointer || s.target || s.thrust || s.altitude || s.effects.length || s.darts.length) return false;
+    if (s.recipe.space.trails?.length && !s.quiet) return false;
+    if (s.pointer || s.target || s.thrust || s.flightSpeed || s.altitude || s.effects.length || s.darts.length) return false;
     if (s.quiet) return true;
+    if (!s.tick && s.drivers.links.length) return false;
+    if (s.drivers.links.some((d) => d.rule.when === "tap" && s.drivers.active.has(d.rule.source) !== d.amount > 0.5)) return false;
     if (s.bodies.some((b) => b.pulse > 0 || b.hit > 0 || b.spec.body.type === "dynamic" && !b.grounded && s.mechanic !== "launch")) return false;
-    if (s.drivers.links.some((d) => d.amount > 0 && (!s.reduced || d.rule.when !== "always"))) return false;
+    if (s.drivers.links.some((d) => d.amount > 0 && (!s.reduced || d.rule.when !== "always") && (d.amount < 0.999 || !["grow", "open", "lift"].includes(d.rule.do)))) return false;
     return s.mechanic === "launch" || s.mechanic === "machine" && !s.actor.active || s.mechanic === "assemble" || s.mechanic === "match" || s.mechanic === "build" || s.reduced && s.tick > 100 || s.bodies.every((b) => !b.active || !b.spec.motion.length);
   }
 
@@ -1566,7 +2179,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     if (s.expired) Object.assign(s, start(s.recipe, s.reduced));
     const actor = s.actor;
     const d = s.drivers;
-    const id = d.pick?.(Math.floor(point2.y) * WIDTH + Math.floor(point2.x));
+    const id = point2.x >= 0 && point2.x < WIDTH && point2.y >= 0 && point2.y < HEIGHT ? d.pick?.(Math.floor(point2.y) * WIDTH + Math.floor(point2.x)) : void 0;
     let picked = id ? s.byId.get(owner(d, id)) : void 0;
     if (picked?.placed || picked?.reached || !picked?.spec.controls.length) picked = void 0;
     picked ??= hitTest(s, p);
@@ -1575,7 +2188,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       if (id !== picked?.spec.id) toggle(d, id);
       if (d.parent.has(id) && owner(d, id) !== picked?.spec.id) toggle(d, owner(d, id));
     }
-    if (!picked && actor.spec.controls.includes("steer")) picked = actor;
+    if (!picked && actor.spec.controls.includes("steer") && !id) picked = actor;
     if (!picked) return;
     if (!s.quiet) toggle(d, picked.spec.id);
     const current = picked.spec.controls;
@@ -1645,6 +2258,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     }
     if (body?.spec.controls.includes("steer") && !s.pointer.moved) s.target = [point2.x, point2.y];
     const edit2 = body && s.pointer.moved && body.spec.controls.includes("drag") && body.spec.body.type === "fixed" && s.recipe.activity === "animation" ? { id: body.spec.id, to: at(body) } : void 0;
+    if (s.recipe.space && s.thrust && s.altitude < 0.3 && s.flightSpeed < 14) s.flightSpeed = 16;
     s.pointer = void 0;
     s.thrust = false;
     return edit2;
@@ -1731,18 +2345,31 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     return [x, y];
   }
   function sail(s, b, d) {
-    const target = s.target;
-    if (!target || !b.spec.controls.includes("steer")) return;
+    const route = course(s, b), target = s.target ?? route;
+    if (!target || !route && !b.spec.controls.includes("steer")) return;
+    if (route) s.started = true;
     const dx = target[0] - b.x, dy = target[1] - b.y, gap = Math.hypot(dx, dy);
     if (gap < 2) {
       s.target = void 0;
       return;
     }
-    const speed = (s.recipe.mechanic === "race" ? 67 : 45) + s.intensity * 5;
+    if (s.recipe.space && s.target && (target[0] < 9 || target[0] > 311 || target[1] < 12 || target[1] > 174)) s.target = [clamp(target[0], 9, 311), clamp(target[1], 12, 174)];
+    const speed = route ? 24 : (s.recipe.mechanic === "race" ? 67 : 45) + s.intensity * 5;
     const travel = Math.min(speed * d, gap), proposed = [clamp(b.x + travel * dx / gap, 9, 311), clamp(b.y + travel * dy / gap, 12, 174)];
     if (s.recipe.camera === "overhead" && s.recipe.mechanic !== "jump") b.angle = Math.atan2(dy, dx) + Math.PI / 2;
-    const block = s.bodies.find((other) => other.spec.role === "obstacle" && Math.hypot((proposed[0] - other.x) / (other.spec.width * 0.45 + b.spec.width * 0.26), (proposed[1] - other.y) / (other.spec.height * 0.45 + b.spec.height * 0.26)) < 1);
+    const blocked = (p) => s.bodies.find((other) => other.spec.role === "obstacle" && (s.recipe.space && other.spec.shape.kind === "island" && other.spec.shape.contours ? onShore(p, other, Math.min(b.spec.width, b.spec.height) * 0.26) : Math.hypot((p[0] - other.x) / (other.spec.width * 0.45 + b.spec.width * 0.26), (p[1] - other.y) / (other.spec.height * 0.45 + b.spec.height * 0.26)) < 1));
+    const block = blocked(proposed);
     if (block) {
+      if (s.recipe.space && block.spec.shape.kind === "island" && block.spec.shape.contours) {
+        if (proposed[0] !== b.x && !blocked([proposed[0], b.y])) b.x = proposed[0];
+        else if (proposed[1] !== b.y && !blocked([b.x, proposed[1]])) b.y = proposed[1];
+        else s.target = void 0;
+        if (!b.hit) {
+          b.hit = 0.32;
+          feedback(s, b.x, b.y);
+        }
+        return;
+      }
       const dx2 = proposed[0] - block.x, dy2 = proposed[1] - block.y;
       const delta = Math.max(0.1, Math.hypot(dx2, dy2));
       b.x = clamp(b.x + dx2 / delta * d * 20, 9, 311);
@@ -1931,6 +2558,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       explore: "Move through the scene to find the markers"
     };
     if (s.recipe.space && !s.quiet && !s.complete && !feedback2[s.mechanic]) {
+      if (s.drivers.links.some((d) => d.rule.when === "ink")) return "Draw on a surface to make it grow";
       if (s.drivers.links.some((d) => d.rule.when === "tap")) return "Tap to start or reverse";
       if (s.drivers.links.some((d) => d.rule.when === "hold")) return "Hold to bring it to life";
       if (s.actor.spec.controls.includes("steer")) return "Drag to guide";
@@ -2238,7 +2866,8 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         for (let i = 0; i < 3; i++) m.rod([0.095 - i * 0.095, -0.1, z], [0.15 - i * 0.095, 0.04, z], 0.019, 2);
       }
     } else if (k === "creature") {
-      m.oval(0, 0.025, 0, 0.8, 0.7, 0.72);
+      const rx = 0.31 + v % 7 * 0.022;
+      m.loft(0, 0, 0, [[-0.36, 0.108, 0.125, 0], [-0.275, rx * 0.79, 0.25, -0.023], [0, rx, 0.365, 0], [0.229, rx * 0.93, 0.31, 0.02], [0.355, rx * 0.58, 0.206, 0]], 0, 7 + v % 7);
       for (const q of [-1, 1]) {
         m.oval(q * 0.23, -0.29, 0, 0.17 + v % 4 * 0.02, 0.32, 0.23, 1);
         for (const z of [-0.29, 0.29]) m.oval(q * 0.145, -0.035, z, 0.093, 0.155, 0.096, 3, 8);
@@ -2372,6 +3001,10 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       case "rock":
         m.loft(0, 0, 0, [[-0.45, 0.062, 0.085, 0], [0.27, 0.444, 0.364, 0.041], [0.48, 0.38, 0.38, 0]], 1, 6);
         break;
+      case "ear":
+        m.oval(0, 0, 0, 0.43, 0.97, 0.37);
+        m.oval(0, -0.048, 0.135, 0.24, 0.704, 0.169, 1, 8);
+        break;
       case "panel":
         m.box(0, 0, 0, 0.944, 0.64, 0.098, 1);
         m.box(0, 0, 0.075, 0.795, 0.49, 0.06);
@@ -2386,14 +3019,22 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
   // src/engine/paper3d.ts
   var axes = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   var vec = (a, b, u, v) => [a[0] * u + b[0] * v, a[1] * u + b[1] * v, a[2] * u + b[2] * v];
-  var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var dot2 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function orient(parent, yaw, roll, pitch = 0) {
     const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(roll), d = Math.sin(roll), e = Math.cos(pitch), f = Math.sin(pitch);
     const j = vec(parent.y, parent.z, e, -f), k = vec(parent.y, parent.z, f, e);
     const i = vec(parent.x, k, a, -b);
     return { x: vec(i, j, c, d), y: vec(i, j, -d, c), z: vec(parent.x, k, b, a) };
   }
+  function flexY(m, x) {
+    return !m.flex || m.flex.swim ? 0 : Math.max(0, Math.abs(x) - 0.205) * m.h * 0.58 * Math.sin(m.flex.phase);
+  }
+  function flexZ(m, x) {
+    return !m.flex || !m.flex.swim ? 0 : Math.pow(Math.max(0, 0.16 - x), 2) * m.d * 0.67 * Math.sin(m.flex.phase + x * 4);
+  }
   function project(m, x, y, z) {
+    y += flexY(m, x) / m.h;
+    z += flexZ(m, x) / m.d;
     return [
       m.o[0] + m.x[0] * x * m.w + m.y[0] * y * m.h + m.z[0] * z * m.d,
       m.o[1] + m.x[1] * x * m.w + m.y[1] * y * m.h + m.z[1] * z * m.d,
@@ -2424,14 +3065,16 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       this.frames.clear();
       this.names.length = 0;
     }
-    draw(mesh, m, ghost = false) {
+    draw(mesh, m, ghost = false, bend, clip) {
+      m.flex = bend;
       if (!mesh.xyz.length) return;
       if (this.projected.length < mesh.xyz.length) this.projected = new Float32Array(mesh.xyz.length);
       const v = this.projected, src = mesh.xyz, ids = mesh.faces;
+      const [left, topEdge, right, bottom] = clip ?? [0, 0, WIDTH - 1, HEIGHT - 1];
       this.frames.set(m.id, m);
       const id = this.names.push(m.id);
       for (let i = 0; i < src.length; i += 3) {
-        const x = src[i] * m.w, y = src[i + 1] * m.h, z = src[i + 2] * m.d;
+        const x = src[i] * m.w, y = src[i + 1] * m.h + flexY(m, src[i]), z = src[i + 2] * m.d + flexZ(m, src[i]);
         v[i] = m.o[0] + m.x[0] * x + m.y[0] * y + m.z[0] * z;
         v[i + 1] = m.o[1] + m.x[1] * x + m.y[1] * y + m.z[1] * z;
         v[i + 2] = m.o[2] + m.x[2] * x + m.y[2] * y + m.z[2] * z;
@@ -2442,16 +3085,16 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         const bx = v[b] - x, by = v[b + 1] - y, bz = v[b + 2] - z, cx = v[c] - x, cy = v[c + 1] - y, cz = v[c + 2] - z;
         const det = bx * cy - by * cx;
         if (Math.abs(det) < 2e-3) continue;
-        const l = Math.max(0, Math.ceil(x + Math.min(0, bx, cx) - 0.5)), r = Math.min(WIDTH - 1, Math.floor(x + Math.max(0, bx, cx) - 0.5));
-        const top = Math.max(0, Math.ceil(y + Math.min(0, by, cy) - 0.5)), bottom = Math.min(HEIGHT - 1, Math.floor(y + Math.max(0, by, cy) - 0.5));
-        if (l > r || top > bottom) continue;
+        const l = Math.max(left, Math.ceil(x + Math.min(0, bx, cx) - 0.5)), r = Math.min(right, Math.floor(x + Math.max(0, bx, cx) - 0.5));
+        const top = Math.max(topEdge, Math.ceil(y + Math.min(0, by, cy) - 0.5)), last = Math.min(bottom, Math.floor(y + Math.max(0, by, cy) - 0.5));
+        if (l > r || top > last) continue;
         const nx = (by * cz - bz * cy) / det, ny = (bz * cx - bx * cz) / det;
         const light = (0.64 - 0.46 * nx - 0.63 * ny) / Math.sqrt(1 + nx * nx + ny * ny);
         const shade = light > 0.78 ? 0 : light > 0.32 ? 1 : light > -0.1 ? 2 : 3;
         const base = ids[k + 3];
         const color = ink[ghost ? 1 : base === 3 ? 4 : Math.min(4, shade + base)];
         const u = cy / det, w = -by / det;
-        for (let iy = top; iy <= bottom; iy++) {
+        for (let iy = top; iy <= last; iy++) {
           let p = ((l + 0.5 - x) * cy - (iy + 0.5 - y) * cx) / det, q = (bx * (iy + 0.5 - y) - by * (l + 0.5 - x)) / det;
           for (let ix = l, i = iy * WIDTH + l; ix <= r; ix++, i++, p += u, q += w) {
             if (p < -1e-5 || q < -1e-5 || p + q > 1.00001) continue;
@@ -2538,6 +3181,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     paper.clear();
     const order = s.mounts.filter((l) => l.kind !== "follow");
     const bodies = [...s.bodies.filter((b) => !order.some((l) => l.to === b.spec.id)), ...order.map((l) => s.byId.get(l.to))];
+    const puzzle = s.mechanic === "assemble" && s.actor.spec.shape.contours && s.recipe.stages[0]?.goal === "fit";
     for (const b of bodies) {
       const n = b.spec;
       if (b.reached && n.role === "target") continue;
@@ -2545,13 +3189,30 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const at2 = pose(s, b);
       if (s.mechanic === "launch" && n.role === "platform") at2[1] += s.altitude * 0.43;
       const m = frame(s, b, at2);
+      const fitting = puzzle && n.role === "piece" && n.socket && s.recipe.stages[0].targets.includes(n.id);
+      if (fitting && n.socket) {
+        if (s.complete) continue;
+        const a = s.actor.spec;
+        const x = b.x + a.x - n.socket[0], y = b.y + a.y - n.socket[1];
+        const frame2 = { id: n.id, o: [x, y, 60], w: a.width, h: a.height, d: Math.min(a.width, a.height) * 0.84, ...axes };
+        paper.draw(model(a, false, false), frame2, false, void 0, [
+          Math.max(0, Math.ceil(b.x - n.width / 2 - 0.5)),
+          Math.max(0, Math.ceil(b.y - n.height / 2 - 0.5)),
+          Math.min(WIDTH - 1, Math.ceil(b.x + n.width / 2 - 0.5) - 1),
+          Math.min(HEIGHT - 1, Math.ceil(b.y + n.height / 2 - 0.5) - 1)
+        ]);
+        continue;
+      }
+      if (puzzle && b === s.actor && !s.complete) Object.assign(m, axes);
       if ((n.role === "actor" || n.role === "piece") && s.recipe.camera !== "overhead" && s.altitude < 20) {
         ctx.fillStyle = "#00000010";
         ctx.beginPath();
         ctx.ellipse(at2[0] + 3, at2[1] + n.height * 0.51, n.width * 0.44, Math.min(4, n.height * 0.069), 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      paper.draw(model(n, s.recipe.camera === "overhead", space.parts.some((p) => p.form === "roof" && p.parent === n.id)), m, n.ink === "light" && n.role === "actor");
+      const swim = n.shape.kind === "fish" && n.motion.some((m2) => m2.kind === "swim");
+      const flex = !s.reduced && !s.quiet && (swim || n.shape.contours && n.motion.some((v) => v.kind === "flap")) ? { swim, phase: b.phase * (swim ? 5.1 : 4.1) } : void 0;
+      paper.draw(model(n, s.recipe.camera === "overhead", space.parts.some((p) => p.form === "roof" && p.parent === n.id)), m, n.ink === "light" && n.role === "actor" && !(puzzle && s.complete), flex);
     }
     for (const part of space.parts) {
       const parent = paper.frames.get(part.parent);
@@ -2578,7 +3239,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     return true;
   }
   function turnPage(s, degrees) {
-    if (!s.recipe.space || !Number.isFinite(degrees)) return;
+    if (!s.recipe.space || !Number.isFinite(degrees) || s.mechanic === "assemble" && s.actor.spec.shape.contours && !s.complete) return;
     s.turn = round(((degrees + 180) % 360 + 360) % 360 - 180);
   }
   function setView(s) {
@@ -2586,7 +3247,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
   }
   function drawSurface(s, lines) {
     const paper = cache.get(s);
-    if (!s.recipe.space || !paper) return;
+    if (!s.recipe.space || !paper || s.mechanic === "assemble" && s.actor.spec.shape.contours && !s.complete) return;
     const scene = structuredClone(setView(s)), space = scene.space;
     const start2 = space.marks.length;
     let available = MAX_MARK_POINTS - space.marks.reduce((n, m) => n + m.path.length, 0);
@@ -2608,7 +3269,8 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         if (id !== mark2?.on) flush();
         mark2 ??= { on: m.id, path: [] };
         const q = [Math.floor(x) + 0.5 - m.o[0], Math.floor(y) + 0.5 - m.o[1], paper.depth[idx] - m.o[2]];
-        const v = [round(dot(q, m.x) / m.w, 1e3), round(dot(q, m.y) / m.h, 1e3), round(dot(q, m.z) / m.d, 1e3)];
+        const u = dot2(q, m.x) / m.w;
+        const v = [round(u, 1e3), round((dot2(q, m.y) - flexY(m, u)) / m.h, 1e3), round((dot2(q, m.z) - flexZ(m, u)) / m.d, 1e3)];
         if (v.every((n) => Math.abs(n) <= 2)) {
           mark2.path.push(v);
           available--;
@@ -2617,387 +3279,6 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       flush();
     }
     return space.marks.length > start2 && isScene(scene) ? scene : void 0;
-  }
-
-  // src/engine/geometry.ts
-  var palette = { paper: "#fff", light: "#e4e4e2", gray: "#a1a29f", dark: "#585956", ink: "#222321" };
-  var dot2 = (c, x, y, color, size = 1) => {
-    c.fillStyle = color;
-    c.fillRect(Math.round(x), Math.round(y), size, size);
-  };
-  function line(c, start2, end, color, size = 1) {
-    c.fillStyle = color;
-    let x = Math.round(start2[0]), y = Math.round(start2[1]);
-    const ex = Math.round(end[0]), ey = Math.round(end[1]);
-    const dx = Math.abs(ex - x), dy = -Math.abs(ey - y), sx = x < ex ? 1 : -1, sy = y < ey ? 1 : -1;
-    let error = dx + dy;
-    while (true) {
-      c.fillRect(x, y, size, size);
-      if (x === ex && y === ey) break;
-      const change = 2 * error;
-      if (change >= dy) {
-        error += dy;
-        x += sx;
-      }
-      if (change <= dx) {
-        error += dx;
-        y += sy;
-      }
-    }
-  }
-  function stroke(c, points, color, size = 1, closed2 = false) {
-    for (let i = 1; i < points.length; i++) line(c, points[i - 1], points[i], color, size);
-    if (closed2 && points.length > 2) line(c, points.at(-1), points[0], color, size);
-  }
-  function polygon(c, points, fill, edge) {
-    if (points.length < 3) return;
-    const minY = Math.ceil(Math.min(...points.map((p) => p[1]))), maxY = Math.floor(Math.max(...points.map((p) => p[1])));
-    c.fillStyle = fill;
-    for (let y = minY; y <= maxY; y++) {
-      const hits = [];
-      for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length];
-        if (a[1] <= y && b[1] > y || b[1] <= y && a[1] > y) hits.push(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]));
-      }
-      hits.sort((a, b) => a - b);
-      for (let i = 0; i + 1 < hits.length; i += 2) {
-        const x = Math.ceil(hits[i]);
-        c.fillRect(x, y, Math.max(1, Math.floor(hits[i + 1]) - x + 1), 1);
-      }
-    }
-    if (edge) stroke(c, points, edge, 1, true);
-  }
-  function oval(x, y, w, h, segments = 28) {
-    return Array.from({ length: segments }, (_, i) => {
-      const angle = i / segments * Math.PI * 2;
-      return [x + Math.cos(angle) * w, y + Math.sin(angle) * h];
-    });
-  }
-  var arch = (x, y, w, h) => {
-    const top = Array.from({ length: 9 }, (_, i) => [x + Math.cos(Math.PI + i * Math.PI / 8) * w, y + Math.sin(Math.PI + i * Math.PI / 8) * h]);
-    return [...top, [x + w, y + h], [x - w, y + h]];
-  };
-  function regPoly(r, count2, phase = 0, x = 0, y = 0) {
-    return Array.from({ length: count2 }, (_, i) => [x + r * Math.cos(i / count2 * Math.PI * 2 + phase), y + r * Math.sin(i / count2 * Math.PI * 2 + phase)]);
-  }
-  function smooth(points, close) {
-    if (points.length < 3) return points;
-    const next = [];
-    if (!close) next.push(points[0]);
-    for (let i = 0; i < points.length - Number(!close); i++) {
-      const a = points[i], b = points[(i + 1) % points.length];
-      next.push([a[0] * 0.77 + b[0] * 0.23, a[1] * 0.77 + b[1] * 0.23], [a[0] * 0.23 + b[0] * 0.77, a[1] * 0.23 + b[1] * 0.77]);
-    }
-    if (!close) next.push(points.at(-1));
-    return next;
-  }
-  function drawBody(c, s, b, center2, ghost = false) {
-    const spec = b.spec, w = spec.width * 0.01 * b.scale * b.shapeX, h = spec.height * 0.01 * b.scale * b.shapeY;
-    const sin = Math.sin(b.angle), co = Math.cos(b.angle);
-    const a = spec.shape.detail, seed = a * 2654435761 >>> 0;
-    const [mx, my] = center2;
-    const temper = ghost ? palette.light : palette[spec.ink], edge = ghost ? "#bebfbb" : spec.ink === "ink" ? palette.ink : spec.ink === "light" ? palette.gray : palette.dark;
-    const shadow = ghost ? palette.paper : palette.light;
-    const f = (p) => [mx + p[0] * w * co - p[1] * h * sin, my + p[0] * w * sin + p[1] * h * co];
-    const shape = (points, fill = temper, outline = edge) => polygon(c, points.map(f), fill, outline);
-    const trace = (points, color = edge, weight = 1) => stroke(c, points.map(f), color, weight);
-    const ellipse = (x, y, rx, ry, fill = temper, outline = edge) => shape(oval(x, y, rx, ry), fill, outline);
-    const box = (x, y, width2, height2, fill = temper, outline = edge) => shape([[x, y], [x + width2, y], [x + width2, y + height2], [x, y + height2]], fill, outline);
-    const pin = (x, y, color = palette.paper, size = 1) => {
-      const [ax, ay] = f([x, y]);
-      dot2(c, ax, ay, color, size);
-    };
-    const contours = spec.shape.contours;
-    if (contours?.length && (s.recipe.source.vision?.endsWith("+ink-2") || spec.id.startsWith("drawn-"))) {
-      const living = spec.motion.some((m) => m.kind === "swim" || m.kind === "flap") && b.active && !s.quiet;
-      const wave = living ? Math.sin(b.phase * 8) * (s.reduced ? 1.4 : 9) : 0;
-      const paths = contours.map((points) => {
-        const closed2 = points.length >= 4 && Math.hypot(points[0][0] - points.at(-1)[0], points[0][1] - points.at(-1)[1]) < 0.32;
-        const area = Math.abs(points.reduce((sum, [x, y], i) => {
-          const [u, v] = points[(i + 1) % points.length];
-          return sum + x * v - y * u;
-        }, 0));
-        const pixels = points.map(([x, y]) => [x * 48, y * 48 + Math.max(0, Math.abs(x) - 0.46) * wave]);
-        return { points: pixels, closed: closed2, area };
-      }).sort((a2, b2) => Number(b2.closed) - Number(a2.closed) || b2.area - a2.area);
-      for (const [index, path] of paths.entries()) {
-        if (path.closed) shape(path.points, index === 0 && spec.shape.kind !== "island" ? palette.paper : shadow);
-        else trace(path.points, edge, index === 0 ? 2 : 1);
-      }
-      if (spec.shape.kind === "rocket" && s.actor === b && s.thrust) {
-        const y = Math.min(48, Math.max(...paths[0].points.map((p) => p[1])));
-        const flame = 12 + Math.sin(s.t * 24) * 3;
-        shape([[-9, y], [-5, y + flame * 0.6], [0, y + flame], [6, y + flame * 0.45], [9, y]], shadow);
-      }
-      return;
-    }
-    switch (spec.shape.kind) {
-      case "rocket": {
-        const fragment = spec.shape.fragment;
-        if (fragment === "nose") {
-          shape([[-45, 48], [-40, 9], [-24, -24], [0, -49], [26, -25], [43, 9], [45, 48]], temper);
-          trace([[-35, 33], [34, 33]], shadow);
-          break;
-        }
-        if (fragment === "cabin") {
-          box(-43, -47, 86, 92, palette.paper);
-          box(31, -46, 11, 91, shadow, "");
-          ellipse(0, -9, 21, 18, edge);
-          ellipse(-2, -11, 10, 8, palette.gray);
-          pin(-8, -14, palette.paper, 2);
-          break;
-        }
-        if (fragment === "fins") {
-          shape([[-48, 46], [-39, 4], [-24, -26], [-24, -47], [24, -47], [24, -26], [39, 4], [48, 44], [23, 34], [0, 40], [-23, 34]], temper);
-          box(-24, -46, 48, 80, palette.paper);
-          trace([[-28, 19], [28, 19]], palette.gray);
-          break;
-        }
-        if (fragment === "motor") {
-          shape([[-33, -45], [33, -45], [48, 45], [-48, 45]], temper);
-          trace([[-37, 21], [37, 21]], shadow);
-          break;
-        }
-        const nose = clamp(a % 13 - 2, 2, 9), fins = a >= 2 && a <= 5 ? a : 2;
-        const highest = spec.shape.contours?.flat().reduce((point2, current) => !point2 || current[1] < point2[1] ? current : point2, void 0);
-        const tip = clamp((highest?.[0] ?? (a % 9 - 4) * 0.02) * 27, -18, 18);
-        const hull = [[-23, 30], [-25, -11], [-21, -27], [-11 + tip * 0.48, -42], [tip, -50], [11 + tip * 0.48, -42], [21, -27], [25, -11], [23, 30], [14, 35], [-14, 35]];
-        for (const sign of [-1, 1]) shape([[sign * 18, 8], [sign * 40, 21], [sign * (45 + nose * 0.35), 40], [sign * 20, 34]], temper);
-        shape(hull, palette.paper);
-        shape([[tip, -49], [11 + tip * 0.48, -42], [21, -27], [25, -11], [23, 30], [13, 34], [14, -14], [8, -36]], shadow, "");
-        shape([[-23, -15], [-19, -30], [-11 + tip * 0.48, -42], [tip, -50], [11 + tip * 0.48, -42], [19, -30], [23, -15]], temper);
-        trace([[-23, -11], [24, -11]]);
-        shape([[-12, 35], [12, 35], [18, 45], [-18, 45]], temper);
-        if (fins >= 3) shape([[0, 11], [-7, 35], [0, 42], [7, 35]], shadow);
-        if (fins >= 4) for (const sign of [-1, 1]) trace([[sign * 28, 24], [sign * 39, 37]], shadow, 2);
-        ellipse(0, 0, 11, 8, edge);
-        ellipse(-1, -1, 6, 4, ghost ? palette.paper : palette.gray);
-        pin(-3, -2, palette.paper, 2);
-        trace([[-21, 21], [20, 21]], palette.gray);
-        for (const side of [-1, 1]) pin(17 * side, 26, edge);
-        if (s.thrust && s.actor === b) {
-          const tail = 46 + 8 + Math.sin(s.t * 24) * 3;
-          shape([[-12, 44], [-9, 53], [0, tail + 12], [8, 53], [12, 44]], palette.light, edge);
-          trace([[-4, 46], [0, tail], [5, 46]], palette.gray);
-        }
-        break;
-      }
-      case "boat":
-        if (s.recipe.camera === "overhead") {
-          shape([[0, -50], [-20, -30], [-31, 18], [-24, 42], [0, 49], [24, 42], [31, 18], [20, -30]], palette.paper);
-          shape([[0, -40], [-12, -21], [-18, 20], [-13, 33], [0, 39], [13, 33], [18, 20], [12, -21]], shadow);
-          trace([[0, -40], [0, 31]], edge);
-          trace([[-20, 12], [20, 12]], edge);
-          pin(-6, 33, edge);
-          pin(6, 33, edge);
-          break;
-        }
-        shape([[-49, 22], [43, 21], [31, 41], [-30, 43], [-41, 36]], temper);
-        shape([[-42, 31], [36, 30], [32, 35], [-37, 36]], palette.gray, "");
-        trace([[-7, 22], [-7, -46]], edge, 2);
-        shape([[-8, -41], [-8, 17], [-43, 18], [-26, -10]], palette.paper);
-        shape([[-4, -31], [13, -24], [30, 13], [-4, 16]], shadow);
-        trace([[-28, 8], [-10, 5]], palette.gray);
-        shape([[-7, -46], [14, -45], [9, -36], [-7, -38]], temper);
-        if (/pirate/.test(spec.label)) {
-          for (let i = -2; i <= 2; i++) pin(i * 12 + 4, 27, palette.paper, 2);
-        } else trace([[16, 15], [34, 21]], edge);
-        break;
-      case "fish": {
-        const tail = Math.sin(b.phase * 8) * 12 * (s.reduced ? 0.13 : s.quiet ? 0 : 1);
-        const depth = 26 + a % 11;
-        shape([[-25, 0], [-49, -27 + tail], [-44, 0], [-51, 28 + tail], [-20, 7]], shadow);
-        shape([[-40, -5], [-26, -18], [-8, -depth], [17, -depth], [37, -19], [48, 0], [41, 17], [21, depth + 1], [-8, depth - 1], [-26, 20]], palette.paper);
-        shape([[-23, 19], [-9, 25], [15, 23], [38, 11], [41, 18], [20, 32], [-9, 30]], shadow, "");
-        shape([[-17, -23], [-7, -43], [11, -47], [16, -32]], shadow);
-        shape([[3, 11], [-5, 26], [18, 17], [19, 9]], shadow);
-        trace([[25, -16], [20, -4], [22, 10]], edge);
-        ellipse(32, -7, 5, 5, temper);
-        pin(30, -9, palette.paper);
-        for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-          const x = -14 + i * 7, y = -8 + j * 11;
-          trace([[x, y - 3], [x + 3, y], [x, y + 3]], palette.gray);
-        }
-        break;
-      }
-      case "house":
-      case "room": {
-        const room = spec.shape.kind === "room";
-        const ridge = room ? 27 : 41, roof = room ? -31 : -47;
-        box(-43, -7, 86, 53, palette.paper);
-        const pitch = a % 12 - 6;
-        shape([[-50, -7], [-ridge, -22], [room ? 0 : pitch, roof], [ridge, -22], [50, -7], [42, -4], [-43, -4]], temper);
-        trace([[-45, -6], [room ? 0 : pitch, roof + 5], [43, -6]], palette.gray);
-        for (let i = 0; i < 3; i++) {
-          const y = -10 - i * 7, inset = 9 + i * 8;
-          trace([[-40 + inset, y], [40 - inset, y]], palette.gray);
-        }
-        if (!room) box(24, -40, 9, 19, shadow);
-        shape(arch(0, 22, 10, 22), shadow);
-        pin(4, 33, edge);
-        const windows = room ? [-26, 26] : [-27, 27];
-        for (const x of windows) {
-          box(x - 8, 5, 16, 16, shadow);
-          trace([[x, 5], [x, 22]], edge);
-          trace([[x - 8, 13], [x + 8, 13]], edge);
-        }
-        trace([[-50, 46], [50, 46]], edge);
-        break;
-      }
-      case "machine":
-        shape([[-48, -41], [43, -41], [49, -31], [49, 38], [39, 44], [-41, 44], [-49, 37], [-49, -32]], shadow);
-        box(-43, -35, 85, 58, palette.paper);
-        box(-40, 26, 80, 13, temper);
-        trace([[-40, 31], [40, 31]], palette.gray);
-        for (const x of [-43, 43]) for (const y of [-34, 33]) pin(x, y, edge, 2);
-        ellipse(28, 31, 6, 4, b.active ? palette.paper : palette.gray);
-        trace([[-25, 44], [-28, 49], [-38, 49]], edge, 2);
-        trace([[25, 44], [28, 49], [38, 49]], edge, 2);
-        break;
-      case "gear":
-      case "wheel": {
-        const gear = spec.shape.kind === "gear", teeth = gear ? 9 + a % 5 : 12;
-        const radius = Array.from({ length: teeth * 4 }, (_, i) => i % 4 === 1 || i % 4 === 2 ? 48 : 37);
-        const outline = regPoly(1, radius.length).map((point2, i) => [point2[0] * radius[i], point2[1] * radius[i]]);
-        shape(outline, temper);
-        ellipse(0, 0, 29, 29, palette.paper);
-        for (let i = 0; i < 5; i++) {
-          const deg = i * Math.PI * 2 / 5, x = Math.cos(deg), y = Math.sin(deg);
-          trace([[x * 9, y * 9], [x * 28, y * 28]], edge, 2);
-        }
-        ellipse(0, 0, 11, 11, shadow);
-        break;
-      }
-      case "car":
-        if (s.recipe.camera === "overhead") {
-          shape([[-27, -46], [26, -46], [36, -32], [34, 41], [-34, 41], [-36, -31]], palette.paper);
-          box(-24, -31, 48, 19, shadow);
-          box(-23, 14, 46, 13, shadow);
-          for (const x of [-44, 34]) for (const y of [-34, 25]) box(x, y, 10, 15, temper);
-        } else {
-          shape([[-50, 5], [-31, -7], [-17, -28], [15, -29], [31, -10], [47, -5], [49, 21], [-46, 21]], shadow);
-          shape([[-24, -9], [-13, -22], [13, -22], [23, -9]], palette.paper);
-          for (const x of [-30, 29]) {
-            ellipse(x, 22, 14, 18, temper);
-            ellipse(x, 22, 6, 7, palette.gray);
-          }
-        }
-        break;
-      case "island":
-      case "rock": {
-        const island = spec.shape.kind === "island", random = rng(seed);
-        const coast = regPoly(island ? 45 : 42, 18).map(([x, y]) => [x * (0.8 + random() * 0.27), y * (0.75 + random() * 0.31)]);
-        shape(coast, island ? palette.light : palette.gray);
-        const inner = coast.map(([x, y]) => [x * 0.8, y * 0.79]);
-        if (island) {
-          shape(inner, palette.paper, palette.gray);
-          for (let i = 0; i < 20; i++) {
-            const x = random() * 58 - 29, y = random() * 48 - 24;
-            pin(x, y, i % 4 === 0 ? palette.dark : palette.gray);
-          }
-          for (const [x, y] of [[-20, -3], [0, 10], [16, -14]]) {
-            trace([[x - 8, y + 7], [x, y - 9], [x + 6, y + 7], [x - 8, y + 7]], edge);
-            trace([[x, y + 3], [x, y + 11]], palette.gray);
-          }
-        } else {
-          trace([[-34, 6], [-14, -22], [5, -29], [27, -17], [34, 3]], shadow);
-          trace([[-27, 19], [-5, 13], [8, 23], [23, 16]], edge);
-        }
-        break;
-      }
-      case "wing": {
-        const sweep = Math.sin(b.phase * 7) * 10 * (s.reduced ? 0.12 : 1);
-        shape([[45, -5], [24, -24], [-19, -38 + sweep], [-47, -32 + sweep], [-31, -15], [-43, -12], [-21, 1], [-34, 8], [-5, 25], [37, 18]], palette.paper);
-        for (let i = 0; i < 3; i++) trace([[22, 8], [-8 - i * 7, -5 + i * 12]], palette.gray);
-        break;
-      }
-      case "star": {
-        const corners = regPoly(1, 10, -Math.PI / 2).map((point2, i) => [point2[0] * (i % 2 ? 19 : 46), point2[1] * (i % 2 ? 19 : 46)]);
-        shape(corners, b.reached ? palette.light : palette.paper);
-        pin(0, 0, edge);
-        break;
-      }
-      case "flag":
-        trace([[0, 46], [0, -45]], edge, 2);
-        shape([[0, -45], [44, -34], [0, -11]], b.reached ? palette.light : temper);
-        trace([[-18, 46], [19, 46]], palette.gray);
-        break;
-      case "ball":
-      case "ellipse":
-        ellipse(0, 0, 45, 45, palette.paper);
-        trace([[-37, 16], [-26, 29], [-1, 38], [20, 31], [35, 16]], palette.gray);
-        ellipse(-14, -20, 9, 6, shadow, "");
-        break;
-      case "ring":
-        if (b.reached) {
-          trace([[-29, 1], [-8, 22], [31, -20]], palette.gray);
-          break;
-        }
-        stroke(c, oval(0, 0, 43, 43).map(f), edge, 1, true);
-        stroke(c, oval(0, 0, 30, 30).map(f), palette.gray, 1, true);
-        pin(0, 0, palette.gray);
-        break;
-      case "block":
-        box(-46, -42, 92, 84, shadow);
-        shape([[-46, -42], [-30, -26], [34, -26], [46, -42]], palette.paper);
-        trace([[34, -26], [34, 42]], palette.gray);
-        break;
-      case "ramp":
-        shape([[-48, 43], [47, -47], [47, 43]], shadow);
-        trace([[-27, 34], [33, -21], [33, 34], [-27, 34]], palette.gray);
-        break;
-      case "plant": {
-        const wave = Math.sin(b.phase * 2) * 9 * (s.reduced ? 0.1 : 1);
-        trace([[0, 45], [-6, 15], [7, -14], [wave, -47]], edge, 1);
-        for (let i = 0; i < 4; i++) {
-          const y = 28 - i * 18, sign = i % 2 ? 1 : -1, offset = sign * (25 - i * 2) + wave * (i / 4);
-          shape([[0, y], [offset * 0.45, y - 14], [offset, y - 20], [offset * 0.65, y - 4], [0, y]], shadow);
-        }
-        break;
-      }
-      case "ink":
-      case "creature": {
-        const wingRate = b.active && spec.motion.some((m) => m.kind === "flap") ? Math.sin(b.phase * 8) * 11 * (s.reduced ? 0.13 : 1) : 0;
-        const points = spec.shape.contours;
-        if (spec.shape.kind === "creature" || spec.motion.some((m) => m.kind === "flap")) {
-          for (const sign of [-1, 1]) shape([[0, -8], [sign * 20, -29], [sign * 43, -36 + wingRate], [sign * 49, -15 + wingRate], [sign * 25, 17], [0, 13]], shadow);
-        }
-        if (points?.length) for (const [i, contour] of points.entries()) {
-          const scaled = contour.map(([x, y]) => [x * 44, y * 45]);
-          const first = scaled[0], end = scaled.at(-1);
-          const closed2 = Boolean(first && end && Math.hypot(first[0] - end[0], first[1] - end[1]) < 22);
-          const curved = smooth(scaled, closed2);
-          if (closed2 && curved.length >= 4) shape(curved, i % 2 ? shadow : palette.paper);
-          else trace(curved, edge, i === 0 ? 2 : 1);
-        }
-        else {
-          const crest = a % 3;
-          const contour = [[-35, -12], [-28, -27], [-17, -21], [-8, -30], [0, crest === 1 ? -49 : -40], [15, -21], [29, -28], [37, -11], [35, 20], [16, 39], [-14, 37], [-34, 21]];
-          shape(smooth(contour, true), palette.paper);
-          if (crest === 2) {
-            trace([[-25, -28], [-32, -46], [-39, -49]], edge, 2);
-            trace([[25, -28], [32, -46], [40, -46]], edge, 2);
-          }
-          if (crest !== 1) trace([[30, 27], [44, 36], [53, 25], [49, 18]], edge, 2);
-          for (let i = 0; i < 3 + crest; i++) pin(-15 + i * 8, 22 + i % 2 * 4, palette.gray);
-          trace([[-27, 26], [-24, 41], [-34, 45]], edge, 2);
-          trace([[26, 26], [24, 42], [33, 46]], edge, 2);
-        }
-        const blink = Math.sin(b.phase * 0.73) > 0.989;
-        for (const x of [-13, 13]) {
-          if (blink) trace([[x - 6, -5], [x + 6, -5]], edge);
-          else {
-            ellipse(x, -5, 7, 9, temper);
-            pin(x - 3, -9, palette.paper, 2);
-          }
-        }
-        trace([[-6, 10], [0, 13], [6, 10]], edge);
-        break;
-      }
-      case "catalog":
-        if (spec.shape.block !== void 0) Catalog.draw(c, spec.shape.block, mx, my, Math.min(102, Math.max(spec.width, spec.height) * b.scale));
-        break;
-    }
   }
 
   // src/engine/render.ts
@@ -3035,7 +3316,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       for (const mark2 of s.paper.slice(5, 85)) {
         const x = mark2.x, y = wrap(mark2.y + starShift, HEIGHT);
         if (y > distance2 * 0.55 - 10) continue;
-        dot2(c, x, y, mark2.n > 0.88 ? GRAY : LIGHT);
+        dot(c, x, y, mark2.n > 0.88 ? GRAY : LIGHT);
         if (mark2.n > 0.93) {
           line(c, [x - 2, y], [x + 2, y], GRAY);
           line(c, [x, y - 2], [x, y + 2], GRAY);
@@ -3058,7 +3339,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const floor = 160 + shift;
       if (floor < HEIGHT) {
         line(c, [0, floor], [WIDTH, floor], GRAY);
-        for (const mark2 of s.paper.slice(5, 51)) dot2(c, mark2.x, floor + 4 + mark2.y * 0.15, mark2.n > 0.5 ? LIGHT : "#f2f2f1");
+        for (const mark2 of s.paper.slice(5, 51)) dot(c, mark2.x, floor + 4 + mark2.y * 0.15, mark2.n > 0.5 ? LIGHT : "#f2f2f1");
         const tower = s.homeX - 42;
         line(c, [tower, floor - 62], [tower, floor], GRAY);
         line(c, [tower + 6, floor - 59], [tower + 6, floor], GRAY);
@@ -3080,7 +3361,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       c.fillRect(0, baseline + 1, WIDTH, HEIGHT - baseline - 1);
       polygon(c, [[235, baseline], [248, baseline - 7], [255, baseline - 16], [266, baseline - 5], [292, baseline], [314, baseline + 4], [239, baseline + 4]], LIGHT, GRAY);
       line(c, [271, baseline - 14], [271, baseline - 3], GRAY);
-      dot2(c, 271, baseline - 15, DARK, 2);
+      dot(c, 271, baseline - 15, DARK, 2);
     } else {
       c.fillStyle = "#fafaf9";
       c.fillRect(0, 0, WIDTH, HEIGHT);
@@ -3107,8 +3388,8 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       if (mark2.n > 0.77) {
         const y = 17 + wrap(mark2.y - (s.reduced ? 0 : s.t * (2 + mark2.n * 6)), 142);
         rings(c, mark2.x, y, 1.5 + mark2.n * 2.2, 1.5 + mark2.n * 2.2, mark2.n > 0.94 ? GRAY : LIGHT);
-        dot2(c, mark2.x - 1, y - 2, PAPER);
-      } else if (mark2.y > 148) dot2(c, mark2.x, mark2.y, GRAY);
+        dot(c, mark2.x - 1, y - 2, PAPER);
+      } else if (mark2.y > 148) dot(c, mark2.x, mark2.y, GRAY);
     }
     for (let x = 9; x < WIDTH; x += 25) {
       const h = 8 + x % 19, start2 = 181 + x * 3 % 6;
@@ -3117,7 +3398,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     }
   }
   function workshop(c, s) {
-    for (let y = 6; y < HEIGHT; y += 9) for (let x = 6; x < WIDTH; x += 9) dot2(c, x, y, "#ededeb");
+    for (let y = 6; y < HEIGHT; y += 9) for (let x = 6; x < WIDTH; x += 9) dot(c, x, y, "#ededeb");
     if (s.mechanic === "assemble" || s.mechanic === "match") {
       for (const y of [39, 115]) {
         line(c, [21, y], [119, y], LIGHT);
@@ -3137,7 +3418,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       for (let i = 0; i < 6; i++) {
         const dy = 58 + i * 14;
         line(c, [25, dy], [51, dy], LIGHT);
-        dot2(c, 36 + i % 2 * 4, dy, GRAY);
+        dot(c, 36 + i % 2 * 4, dy, GRAY);
       }
       for (let i = 0; i < 3; i++) rings(c, 269, 78 + i * 18, 6 + i * 2, 5 + i * 2, LIGHT);
     }
@@ -3187,15 +3468,15 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         break;
       case "space": {
         for (const mark2 of s.paper.slice(2, 64)) {
-          dot2(c, mark2.x, mark2.y, mark2.n > 0.81 ? GRAY : LIGHT);
-          if (mark2.n > 0.96) dot2(c, mark2.x - 2, mark2.y, GRAY);
+          dot(c, mark2.x, mark2.y, mark2.n > 0.81 ? GRAY : LIGHT);
+          if (mark2.n > 0.96) dot(c, mark2.x - 2, mark2.y, GRAY);
         }
         polygon(c, oval(242, 57, 22, 22, 30), LIGHT, GRAY);
         stroke(c, oval(242, 58, 39, 8).map(([x, y]) => [x, y + (x - 242) * 0.15]), GRAY, 1, true);
         break;
       }
       case "paper":
-        for (let x = 11; x < WIDTH; x += 14) for (let y = 11; y < HEIGHT; y += 14) dot2(c, x, y, "#eee");
+        for (let x = 11; x < WIDTH; x += 14) for (let y = 11; y < HEIGHT; y += 14) dot(c, x, y, "#eee");
         break;
       default:
         sideLandscape(c, s);
@@ -3223,6 +3504,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
   function paint(c, s) {
     c.imageSmoothingEnabled = false;
     staticBackground(c, s);
+    drawTrails(c, s);
     c.save();
     const objective = s.recipe.stages[s.stage];
     if (objective?.goal === "reach" && s.recipe.camera === "overhead") {
@@ -3233,7 +3515,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
         const at2 = [body.x, body.y];
         if (previous) {
           const from = previous, dx = at2[0] - from[0], dy = at2[1] - from[1], length3 = Math.hypot(dx, dy);
-          for (let i = 8; i < length3 - 6; i += 6) dot2(c, from[0] + dx * i / length3, from[1] + dy * i / length3, "#ddd");
+          for (let i = 8; i < length3 - 6; i += 6) dot(c, from[0] + dx * i / length3, from[1] + dy * i / length3, "#ddd");
         }
         previous = at2;
       }
@@ -3245,7 +3527,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const start2 = pose(s, a), end = pose(s, b);
       stroke(c, [start2, [(start2[0] + end[0]) / 2, (start2[1] + end[1]) / 2 + 7], end], GRAY);
     }
-    if (s.recipe.space) {
+    if (s.recipe.space && !(s.mechanic === "assemble" && s.actor.spec.shape.contours)) {
       for (const b of s.bodies) if (b.spec.socket && !b.placed) drawBody(c, s, b, b.spec.socket, true);
     }
     if (!paintSolids(c, s)) for (const b of [...s.bodies].sort((a, b2) => a.spec.layer - b2.spec.layer)) {
@@ -3272,11 +3554,11 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const r = e.kind === "wake" ? 3 + (1.6 - e.life) * 4 : 1 + (1 - e.life) * 8;
       if (e.kind === "puff") {
         const shade = e.life > 0.3 ? GRAY : LIGHT;
-        for (let i = 0; i < 3; i++) dot2(c, e.x + hash(String(i + s.tick)) % 9 - 4, e.y + i * 3, shade);
+        for (let i = 0; i < 3; i++) dot(c, e.x + hash(String(i + s.tick)) % 9 - 4, e.y + i * 3, shade);
       } else rings(c, e.x, e.y, r, e.kind === "wake" ? r * 0.32 : r, e.life > 0.4 ? GRAY : LIGHT);
     }
     for (const dart of s.darts) {
-      dot2(c, dart.x, dart.y, INK, 3);
+      dot(c, dart.x, dart.y, INK, 3);
       line(c, [dart.x - 4, dart.y], [dart.x - 2, dart.y], GRAY);
     }
     c.restore();

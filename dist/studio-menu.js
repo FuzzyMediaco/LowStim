@@ -346,6 +346,11 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
     $("refine").hidden = $("drawMore").hidden = !current();
     const page = current()?.recipe;
     $("spatialTools").hidden = !LowStimStudio.isScene(page);
+    const actor = page?.nodes?.find(p => p.id === page.actor);
+    const fitting=page?.mechanic==="assemble"&&actor?.shape.contours&&!current()?.complete;
+    $("turn").hidden=$("front").hidden=Boolean(fitting||page?.camera==="overhead");
+    $("surfaceInk").hidden=Boolean(fitting);
+    $("trail").hidden = !page?.space || page.level==="low" || actor?.body.type==="dynamic" || (!actor?.controls.includes("steer") && !actor?.controls.includes("drag"));
     $("trace").hidden = !page?.nodes?.find(p => p.id === page.actor)?.shape.contours;
     $("undo").hidden = !canUndo();
     $("redo").hidden = !canRedo();
@@ -366,6 +371,7 @@ function createStudioMenu({device, current, lastPlanner, onNew, onRefine, onOpen
   $("turn").onclick = () => { dialog.close(); onTurn(false); };
   $("front").onclick = () => { dialog.close(); onTurn(true); };
   $("surfaceInk").onclick = () => { dialog.close(); onSketch("surface"); };
+  $("trail").onclick = () => { dialog.close(); onSketch("trail"); };
   $("trace").onclick = () => { dialog.close(); onSketch("trace"); };
   $("drawMore").onclick = () => { dialog.close(); onSketch("draw"); };
   $("writeInk").onclick = () => { dialog.close(); onSketch("handwriting"); };
