@@ -1,0 +1,720 @@
+[
+  {
+    "idea": "A suitcase with six spider legs and a turning key on top",
+    "profile": "built-in",
+    "ms": 9,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "key",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "A teapot with a bell that sways when I drag it",
+    "profile": "built-in",
+    "ms": 4,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "bell"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "An orchard growing out of a train while I hold it",
+    "profile": "built-in",
+    "ms": 3,
+    "subject": "train",
+    "subjects": [
+      "wing",
+      "wing",
+      "sprout",
+      "sprout",
+      "sprout",
+      "sprout"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A lighthouse with two flapping wings",
+    "profile": "built-in",
+    "ms": 3,
+    "subject": "lighthouse",
+    "subjects": [
+      "wing",
+      "wing"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A castle with a flower that opens on tap",
+    "profile": "built-in",
+    "ms": 2,
+    "subject": "castle",
+    "subjects": [
+      "petal",
+      "petal",
+      "petal",
+      "petal",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A fish with balloons and little lights",
+    "profile": "built-in",
+    "ms": 2,
+    "subject": "fish",
+    "subjects": [
+      "fin",
+      "balloon",
+      "lamp",
+      "plant",
+      "plant",
+      "plant",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A ball carrying a village with a propeller",
+    "profile": "built-in",
+    "ms": 1,
+    "subject": "ball",
+    "subjects": [
+      "cabin",
+      "tree",
+      "cabin",
+      "cabin",
+      "tree",
+      "cabin",
+      "person",
+      "tower",
+      "rotor",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A turtle with a garden and a wheel that turns to water it",
+    "profile": "built-in",
+    "ms": 1,
+    "subject": "turtle",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "sprout",
+      "sprout",
+      "sprout",
+      "wheel",
+      "wheel"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A suitcase with six spider legs and a turning key on top",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "leg",
+        "place": "top",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "key",
+        "place": "top",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "ms": 2762,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "key",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "A teapot with a bell that sways when I drag it",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "bell",
+        "place": "top",
+        "when": "move",
+        "do": "bend"
+      },
+      {
+        "form": "bell",
+        "place": "bottom",
+        "when": "move",
+        "do": "bend"
+      }
+    ],
+    "ms": 2762,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "bell"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "An orchard growing out of a train while I hold it",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "sprout",
+        "place": "top",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "ms": 1677,
+    "subject": "train",
+    "subjects": [
+      "wing",
+      "wing",
+      "sprout",
+      "sprout",
+      "sprout",
+      "sprout"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A lighthouse with two flapping wings",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "wing",
+        "place": "top",
+        "when": "move",
+        "do": "flap"
+      },
+      {
+        "form": "wing",
+        "place": "bottom",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "ms": 3241,
+    "subject": "lighthouse",
+    "subjects": [
+      "wing",
+      "wing"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A castle with a flower that opens on tap",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "petal",
+        "place": "bottom",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "ms": 3586,
+    "subject": "castle",
+    "subjects": [
+      "petal",
+      "petal",
+      "petal",
+      "petal",
+      "plant",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A fish with balloons and little lights",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "balloon",
+        "place": "bottom",
+        "when": "move",
+        "do": "breathe"
+      },
+      {
+        "form": "lamp",
+        "place": "top",
+        "when": "hold",
+        "do": "open"
+      }
+    ],
+    "ms": 4553,
+    "subject": "fish",
+    "subjects": [
+      "fin",
+      "balloon",
+      "lamp",
+      "plant",
+      "plant",
+      "plant",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A ball carrying a village with a propeller",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "cabin",
+        "place": "top",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "front",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "back",
+        "when": "move",
+        "do": "step"
+      }
+    ],
+    "ms": 7124,
+    "subject": "ball",
+    "subjects": [
+      "cabin",
+      "tree",
+      "cabin",
+      "cabin",
+      "tree",
+      "cabin",
+      "person",
+      "tower",
+      "rotor",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A turtle with a garden and a wheel that turns to water it",
+    "profile": "planner",
+    "tools": [
+      {
+        "form": "wheel",
+        "place": "top",
+        "when": "move",
+        "do": "spin"
+      }
+    ],
+    "ms": 2807,
+    "subject": "turtle",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "sprout",
+      "sprout",
+      "sprout",
+      "wheel",
+      "wheel"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A suitcase with six spider legs and a turning key on top",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "leg",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "key",
+        "place": "top",
+        "when": "drive",
+        "do": "spin"
+      }
+    ],
+    "ms": 66165,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "key",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "A teapot with a bell that sways when I drag it",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "bell",
+        "place": "bottom",
+        "when": "move",
+        "do": "bend"
+      },
+      {
+        "form": "bell",
+        "place": "top",
+        "when": "move",
+        "do": "bend"
+      }
+    ],
+    "ms": 21264,
+    "subject": "Ink creature",
+    "subjects": [
+      "leg",
+      "leg",
+      "bell"
+    ],
+    "missing": [],
+    "checkSubject": false,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": false
+  },
+  {
+    "idea": "An orchard growing out of a train while I hold it",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "sprout",
+        "place": "top",
+        "when": "hold",
+        "do": "grow"
+      },
+      {
+        "form": "sprout",
+        "place": "bottom",
+        "when": "hold",
+        "do": "grow"
+      },
+      {
+        "form": "sprout",
+        "place": "top",
+        "when": "hold",
+        "do": "grow"
+      },
+      {
+        "form": "sprout",
+        "place": "bottom",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "ms": 11730,
+    "subject": "train",
+    "subjects": [
+      "wing",
+      "wing",
+      "sprout",
+      "sprout",
+      "sprout",
+      "sprout"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A lighthouse with two flapping wings",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "wing",
+        "place": "top",
+        "when": "move",
+        "do": "flap"
+      },
+      {
+        "form": "wing",
+        "place": "bottom",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "ms": 5136,
+    "subject": "lighthouse",
+    "subjects": [
+      "wing",
+      "wing"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A castle with a flower that opens on tap",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "petal",
+        "place": "bottom",
+        "when": "tap",
+        "do": "open"
+      },
+      {
+        "form": "petal",
+        "place": "top",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "ms": 5743,
+    "subject": "castle",
+    "subjects": [
+      "petal",
+      "petal",
+      "petal",
+      "petal",
+      "plant",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A fish with balloons and little lights",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "balloon",
+        "place": "back",
+        "when": "hold",
+        "do": "spin"
+      },
+      {
+        "form": "lamp",
+        "place": "front",
+        "when": "tap",
+        "do": "bend"
+      }
+    ],
+    "ms": 5145,
+    "subject": "fish",
+    "subjects": [
+      "fin",
+      "balloon",
+      "lamp",
+      "plant",
+      "plant",
+      "plant",
+      "plant"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A ball carrying a village with a propeller",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "rotor",
+        "place": "top",
+        "when": "hold",
+        "do": "spin"
+      },
+      {
+        "form": "cabin",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "top",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      }
+    ],
+    "ms": 7458,
+    "subject": "ball",
+    "subjects": [
+      "cabin",
+      "tree",
+      "cabin",
+      "cabin",
+      "tree",
+      "cabin",
+      "person",
+      "tower",
+      "rotor",
+      "catalog"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  },
+  {
+    "idea": "A turtle with a garden and a wheel that turns to water it",
+    "profile": "extended",
+    "tools": [
+      {
+        "form": "wheel",
+        "place": "bottom",
+        "when": "move",
+        "do": "spin"
+      },
+      {
+        "form": "wheel",
+        "place": "top",
+        "when": "impact",
+        "do": "spin"
+      },
+      {
+        "form": "wheel",
+        "place": "front",
+        "when": "move",
+        "do": "spin"
+      },
+      {
+        "form": "wheel",
+        "place": "back",
+        "when": "impact",
+        "do": "spin"
+      }
+    ],
+    "ms": 7726,
+    "subject": "turtle",
+    "subjects": [
+      "leg",
+      "leg",
+      "leg",
+      "leg",
+      "sprout",
+      "sprout",
+      "sprout",
+      "wheel",
+      "wheel"
+    ],
+    "missing": [],
+    "checkSubject": true,
+    "checkCounts": true,
+    "checkRule": true,
+    "ok": true
+  }
+]

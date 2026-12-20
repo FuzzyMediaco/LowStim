@@ -1,0 +1,37 @@
+{
+  "LowStim-0.5.0-Android-ARM64-TEST.zip": {
+    "kind": "android-arm64",
+    "bytes": 32518016,
+    "sha256": "8f671d0f147d0f53e44ee8e2a7f91839ec2d3bb0469fe842fe5fafe38dd31132"
+  },
+  "LowStim-0.5.0-Linux-x64.tar.gz": {
+    "kind": "electron",
+    "bytes": 156688795,
+    "sha256": "8f62d01c7f1f2480c2c0b185bb573ee67c8d65db38304fb2fc62babfb39691bf"
+  },
+  "LowStim-0.5.0-Mac-Apple-Silicon.zip": {
+    "kind": "electron",
+    "bytes": 151300098,
+    "sha256": "945c46475ca3d238eb650985704e9e1c7ea3ab4c4d624a1b2d1d7163329c9fd4"
+  },
+  "LowStim-0.5.0-Mac-Intel.zip": {
+    "kind": "electron",
+    "bytes": 158693475,
+    "sha256": "e762b0b0a3b500a5c3c8c61b12521d6dc5cc9b1fa7ee49f356a47d596f76b414"
+  },
+  "LowStim-0.5.0-Windows-x64.zip": {
+    "kind": "electron",
+    "bytes": 190423164,
+    "sha256": "1ffbe50408f7a3d0847a7e2fa3d619fe36f8b1c8d0642deda17ec95d97390a13"
+  },
+  "LowStim-complete-0.5.0.zip": {
+    "kind": "launcher-with-models",
+    "bytes": 540006712,
+    "sha256": "92d1ecd2e0bac27ae5eb2392f41d260c181ee5abf0593b2a45a08a789d6bc22f"
+  },
+  "LowStim-offline-0.5.0.zip": {
+    "kind": "launcher",
+    "bytes": 16440161,
+    "sha256": "ccd3c4c9a3967b46ef670186998f299565e0411130811c6debe0f267b29a4451"
+  }
+}

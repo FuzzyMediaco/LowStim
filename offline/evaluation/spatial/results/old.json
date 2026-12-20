@@ -1,0 +1,188 @@
+[
+  {
+    "idea": "a cabin riding on my whale",
+    "target": [
+      {
+        "form": "cabin",
+        "place": "top",
+        "when": "move",
+        "do": "breathe"
+      }
+    ],
+    "output": [
+      {
+        "form": "cabin",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "cabin",
+        "place": "top",
+        "when": "hold",
+        "do": "roll"
+      }
+    ],
+    "ms": 2911,
+    "correct": 0
+  },
+  {
+    "idea": "a propeller that spins while I hold down",
+    "target": [
+      {
+        "form": "rotor",
+        "place": "front",
+        "when": "hold",
+        "do": "spin"
+      }
+    ],
+    "output": [
+      {
+        "form": "wheel",
+        "place": "bottom",
+        "when": "hold",
+        "do": "spin"
+      }
+    ],
+    "ms": 1488,
+    "correct": 0
+  },
+  {
+    "idea": "let me tap to open a hatch",
+    "target": [
+      {
+        "form": "panel",
+        "place": "front",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "output": [
+      {
+        "form": "cabin",
+        "place": "bottom",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "ms": 1774,
+    "correct": 0
+  },
+  {
+    "idea": "give it two wings to flap when it moves",
+    "target": [
+      {
+        "form": "wing",
+        "place": "pair",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "output": [
+      {
+        "form": "wheel",
+        "place": "top",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "ms": 2204,
+    "correct": 0
+  },
+  {
+    "idea": "attach a key on top to spin on tap",
+    "target": [
+      {
+        "form": "key",
+        "place": "top",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "output": [
+      {
+        "form": "key",
+        "place": "top",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "ms": 1499,
+    "correct": 1
+  },
+  {
+    "idea": "a lantern on either side that gets bigger while I hold it",
+    "target": [
+      {
+        "form": "lamp",
+        "place": "pair",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "output": [
+      {
+        "form": "bridge",
+        "place": "front",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "ms": 2435,
+    "correct": 0
+  },
+  {
+    "idea": "a walking stone",
+    "target": [
+      {
+        "form": "leg",
+        "place": "bottom",
+        "when": "always",
+        "do": "step"
+      }
+    ],
+    "output": [
+      {
+        "form": "rock",
+        "place": "bottom",
+        "when": "move",
+        "do": "step"
+      },
+      {
+        "form": "wheel",
+        "place": "top",
+        "when": "hold",
+        "do": "spin"
+      }
+    ],
+    "ms": 2898,
+    "correct": 0
+  },
+  {
+    "idea": "turn a gear on tap, it should drive a sprout",
+    "target": [
+      {
+        "form": "gear",
+        "place": "front",
+        "when": "tap",
+        "do": "spin"
+      },
+      {
+        "form": "sprout",
+        "place": "top",
+        "when": "drive",
+        "do": "grow"
+      }
+    ],
+    "output": [
+      {
+        "form": "gear",
+        "place": "bottom",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "ms": 4940,
+    "correct": 1
+  }
+]

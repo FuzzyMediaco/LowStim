@@ -1,0 +1,444 @@
+[
+  {
+    "input": "Make the spaceship climb only as long as I press it",
+    "expected": {
+      "actor": "rocket",
+      "mechanic": "launch",
+      "setting": "space",
+      "accent": "planet"
+    },
+    "tool": {
+      "actor": "rocket",
+      "mechanic": "launch",
+      "setting": "space",
+      "accent": "planet"
+    },
+    "valid": true,
+    "ms": 3490
+  },
+  {
+    "input": "Let me fit all the spacecraft parts back together",
+    "expected": {
+      "actor": "rocket",
+      "mechanic": "assemble",
+      "setting": "space",
+      "accent": "star"
+    },
+    "tool": {
+      "actor": "rocket",
+      "mechanic": "assemble",
+      "setting": "space",
+      "accent": "planet"
+    },
+    "valid": true,
+    "ms": 5166
+  },
+  {
+    "input": "Steer the sailboat around dangerous reefs",
+    "expected": {
+      "actor": "sailboat",
+      "mechanic": "dodge",
+      "setting": "ocean",
+      "accent": "rock"
+    },
+    "tool": {
+      "actor": "sailboat",
+      "mechanic": "steer",
+      "setting": "underwater",
+      "accent": "octopus"
+    },
+    "valid": true,
+    "ms": 3664
+  },
+  {
+    "input": "Each touch should fire my galleon's cannon",
+    "expected": {
+      "actor": "pirate-ship",
+      "mechanic": "cannon",
+      "setting": "ocean",
+      "accent": "rock"
+    },
+    "tool": {
+      "actor": "flame",
+      "mechanic": "cannon",
+      "setting": "room",
+      "accent": "star"
+    },
+    "valid": true,
+    "ms": 4377
+  },
+  {
+    "input": "My sailboat should drift across a moonlit sea",
+    "expected": {
+      "actor": "sailboat",
+      "mechanic": "sail",
+      "setting": "ocean",
+      "accent": "moon"
+    },
+    "tool": {
+      "actor": "sailboat",
+      "mechanic": "drift",
+      "setting": "ocean",
+      "accent": "moon"
+    },
+    "valid": true,
+    "ms": 3618
+  },
+  {
+    "input": "Gather pocket change in a drawstring purse",
+    "expected": {
+      "actor": "money-bag",
+      "mechanic": "collect",
+      "setting": "room",
+      "accent": "coin"
+    },
+    "tool": {
+      "actor": "money-bag",
+      "mechanic": "collect",
+      "setting": "room",
+      "accent": "coin"
+    },
+    "valid": true,
+    "ms": 5519
+  },
+  {
+    "input": "Which little purse belongs with this coin?",
+    "expected": {
+      "actor": "money-bag",
+      "mechanic": "match",
+      "setting": "room",
+      "accent": "coin"
+    },
+    "tool": {
+      "actor": "money-bag",
+      "mechanic": "catch",
+      "setting": "room",
+      "accent": "coin"
+    },
+    "valid": true,
+    "ms": 5352
+  },
+  {
+    "input": "Help the woodland witch reach her tiny star",
+    "expected": {
+      "actor": "witch",
+      "mechanic": "guide",
+      "setting": "forest",
+      "accent": "star"
+    },
+    "tool": {
+      "actor": "witch",
+      "mechanic": "catch",
+      "setting": "space",
+      "accent": "star"
+    },
+    "valid": true,
+    "ms": 3795
+  },
+  {
+    "input": "Leave a stardust wake behind the flying witch",
+    "expected": {
+      "actor": "witch",
+      "mechanic": "trail",
+      "setting": "sky",
+      "accent": "star"
+    },
+    "tool": {
+      "actor": "witch",
+      "mechanic": "trail",
+      "setting": "sky",
+      "accent": "star"
+    },
+    "valid": true,
+    "ms": 2262
+  },
+  {
+    "input": "Make the car a racer with spinning tires",
+    "expected": {
+      "actor": "car",
+      "mechanic": "race",
+      "setting": "road",
+      "accent": "wheel"
+    },
+    "tool": {
+      "actor": "car",
+      "mechanic": "race",
+      "setting": "road",
+      "accent": "rock"
+    },
+    "valid": true,
+    "ms": 3516
+  },
+  {
+    "input": "I want to drive a car along this twisting road",
+    "expected": {
+      "actor": "car",
+      "mechanic": "steer",
+      "setting": "road",
+      "accent": "rock"
+    },
+    "tool": {
+      "actor": "car",
+      "mechanic": "steer",
+      "setting": "road",
+      "accent": "wheel"
+    },
+    "valid": true,
+    "ms": 2700
+  },
+  {
+    "input": "Keep the kitten steady on its garden perch",
+    "expected": {
+      "actor": "cat",
+      "mechanic": "balance",
+      "setting": "garden",
+      "accent": "leaf"
+    },
+    "tool": {
+      "actor": "cat",
+      "mechanic": "balance",
+      "setting": "garden",
+      "accent": "cloud"
+    },
+    "valid": true,
+    "ms": 2248
+  },
+  {
+    "input": "Catch the falling sea treasure with my fish",
+    "expected": {
+      "actor": "fish",
+      "mechanic": "catch",
+      "setting": "underwater",
+      "accent": "coin"
+    },
+    "tool": {
+      "actor": "wave",
+      "mechanic": "catch",
+      "setting": "ocean",
+      "accent": "fish"
+    },
+    "valid": true,
+    "ms": 2005
+  },
+  {
+    "input": "Build a balanced mountain cairn out of rocks",
+    "expected": {
+      "actor": "rock",
+      "mechanic": "stack",
+      "setting": "mountains",
+      "accent": "rock"
+    },
+    "tool": {
+      "actor": "mountain",
+      "mechanic": "assemble",
+      "setting": "mountains",
+      "accent": "rock"
+    },
+    "valid": true,
+    "ms": 2350
+  },
+  {
+    "input": "Send my spacecraft on a journey of discovery",
+    "expected": {
+      "actor": "rocket",
+      "mechanic": "explore",
+      "setting": "space",
+      "accent": "planet"
+    },
+    "tool": {
+      "actor": "rocket",
+      "mechanic": "explore",
+      "setting": "space",
+      "accent": "star"
+    },
+    "valid": true,
+    "ms": 2113
+  },
+  {
+    "input": "A bird glides beneath a slowly wandering cloud",
+    "expected": {
+      "actor": "cloud",
+      "mechanic": "drift",
+      "setting": "sky",
+      "accent": "bird"
+    },
+    "tool": {
+      "actor": "bird",
+      "mechanic": "guide",
+      "setting": "sky",
+      "accent": "cloud"
+    },
+    "valid": true,
+    "ms": 2367
+  },
+  {
+    "input": "Watch a garden blossom open one petal at a time",
+    "expected": {
+      "actor": "flower",
+      "mechanic": "bloom",
+      "setting": "garden",
+      "accent": "leaf"
+    },
+    "tool": {
+      "actor": "clock",
+      "mechanic": "bloom",
+      "setting": "garden",
+      "accent": "cloud"
+    },
+    "valid": true,
+    "ms": 2295
+  },
+  {
+    "input": "A kitten parade with its flag held high",
+    "expected": {
+      "actor": "cat",
+      "mechanic": "march",
+      "setting": "road",
+      "accent": "flag"
+    },
+    "tool": {
+      "actor": "cat",
+      "mechanic": "march",
+      "setting": "room",
+      "accent": "wheel"
+    },
+    "valid": true,
+    "ms": 2194
+  },
+  {
+    "input": "Draw a sky full of birds moving as one",
+    "expected": {
+      "actor": "bird",
+      "mechanic": "flock",
+      "setting": "sky",
+      "accent": "cloud"
+    },
+    "tool": {
+      "actor": "bird",
+      "mechanic": "flock",
+      "setting": "sky",
+      "accent": "bird"
+    },
+    "valid": true,
+    "ms": 1474
+  },
+  {
+    "input": "A little leaf slowly opens on the woodland tree",
+    "expected": {
+      "actor": "leaf",
+      "mechanic": "unfurl",
+      "setting": "forest",
+      "accent": "tree"
+    },
+    "tool": {
+      "actor": "leaf",
+      "mechanic": "catch",
+      "setting": "forest",
+      "accent": "tree"
+    },
+    "valid": true,
+    "ms": 2303
+  },
+  {
+    "input": "A pebble rolling end over end down a cloudy hill",
+    "expected": {
+      "actor": "rock",
+      "mechanic": "tumble",
+      "setting": "mountains",
+      "accent": "cloud"
+    },
+    "tool": {
+      "actor": "mountain",
+      "mechanic": "catch",
+      "setting": "mountains",
+      "accent": "rock"
+    },
+    "valid": true,
+    "ms": 1558
+  },
+  {
+    "input": "A tiny star brightens and dims near the moon",
+    "expected": {
+      "actor": "star",
+      "mechanic": "pulse",
+      "setting": "space",
+      "accent": "moon"
+    },
+    "tool": {
+      "actor": "star",
+      "mechanic": "swirl",
+      "setting": "space",
+      "accent": "moon"
+    },
+    "valid": true,
+    "ms": 2466
+  },
+  {
+    "input": "A distant planet glistens in a starry sky",
+    "expected": {
+      "actor": "planet",
+      "mechanic": "shimmer",
+      "setting": "space",
+      "accent": "star"
+    },
+    "tool": {
+      "actor": "planet",
+      "mechanic": "shimmer",
+      "setting": "space",
+      "accent": "moon"
+    },
+    "valid": true,
+    "ms": 2520
+  },
+  {
+    "input": "A leafy tree rocks softly in the forest breeze",
+    "expected": {
+      "actor": "tree",
+      "mechanic": "sway",
+      "setting": "forest",
+      "accent": "leaf"
+    },
+    "tool": {
+      "actor": "tree",
+      "mechanic": "stack",
+      "setting": "forest",
+      "accent": "leaf"
+    },
+    "valid": true,
+    "ms": 2593
+  },
+  {
+    "input": "Show a cloud floating upward with a bird beside it",
+    "expected": {
+      "actor": "cloud",
+      "mechanic": "rise",
+      "setting": "sky",
+      "accent": "bird"
+    },
+    "tool": {
+      "actor": "cloud",
+      "mechanic": "drift",
+      "setting": "sky",
+      "accent": "bird"
+    },
+    "valid": true,
+    "ms": 2516
+  },
+  {
+    "input": "The wind carries a leaf in circles over a flower",
+    "expected": {
+      "actor": "leaf",
+      "mechanic": "swirl",
+      "setting": "garden",
+      "accent": "flower"
+    },
+    "tool": {
+      "actor": "leaf",
+      "mechanic": "catch",
+      "setting": "forest",
+      "accent": "moon"
+    },
+    "valid": true,
+    "ms": 1848
+  }
+]

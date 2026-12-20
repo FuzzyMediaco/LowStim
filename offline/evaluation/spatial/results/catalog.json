@@ -1,0 +1,11 @@
+{
+  "masters": 153,
+  "blocks": 306000,
+  "whiteBackground": {
+    "distinctRasters": 306000,
+    "distinctStructuralAssemblies": 156672
+  },
+  "fullInventory": true,
+  "animationStyles": 1300,
+  "gameStyles": 1300
+}

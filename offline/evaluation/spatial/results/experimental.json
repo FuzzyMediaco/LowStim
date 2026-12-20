@@ -1,0 +1,182 @@
+[
+  {
+    "idea": "a cabin riding on my whale",
+    "target": [
+      {
+        "form": "cabin",
+        "place": "top",
+        "when": "move",
+        "do": "breathe"
+      }
+    ],
+    "output": [
+      {
+        "form": "cabin",
+        "place": "pair",
+        "when": "drive",
+        "do": "bend"
+      }
+    ],
+    "ms": 1656,
+    "correct": 0
+  },
+  {
+    "idea": "a propeller that spins while I hold down",
+    "target": [
+      {
+        "form": "rotor",
+        "place": "front",
+        "when": "hold",
+        "do": "spin"
+      }
+    ],
+    "output": [
+      {
+        "form": "rotor",
+        "place": "top",
+        "when": "hold",
+        "do": "spin"
+      }
+    ],
+    "ms": 1419,
+    "correct": 1
+  },
+  {
+    "idea": "let me tap to open a hatch",
+    "target": [
+      {
+        "form": "panel",
+        "place": "front",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "output": [
+      {
+        "form": "panel",
+        "place": "front",
+        "when": "tap",
+        "do": "open"
+      }
+    ],
+    "ms": 1493,
+    "correct": 1
+  },
+  {
+    "idea": "give it two wings to flap when it moves",
+    "target": [
+      {
+        "form": "wing",
+        "place": "pair",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "output": [
+      {
+        "form": "wing",
+        "place": "crown",
+        "when": "move",
+        "do": "flap"
+      }
+    ],
+    "ms": 1546,
+    "correct": 1
+  },
+  {
+    "idea": "attach a key on top to spin on tap",
+    "target": [
+      {
+        "form": "key",
+        "place": "top",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "output": [
+      {
+        "form": "key",
+        "place": "top",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "ms": 2431,
+    "correct": 1
+  },
+  {
+    "idea": "a lantern on either side that gets bigger while I hold it",
+    "target": [
+      {
+        "form": "lamp",
+        "place": "pair",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "output": [
+      {
+        "form": "lamp",
+        "place": "pair",
+        "when": "hold",
+        "do": "grow"
+      }
+    ],
+    "ms": 2975,
+    "correct": 1
+  },
+  {
+    "idea": "a walking stone",
+    "target": [
+      {
+        "form": "leg",
+        "place": "bottom",
+        "when": "always",
+        "do": "step"
+      }
+    ],
+    "output": [
+      {
+        "form": "leg",
+        "place": "bottom",
+        "when": "always",
+        "do": "step"
+      },
+      {
+        "form": "leg",
+        "place": "pair",
+        "when": "always",
+        "do": "step"
+      }
+    ],
+    "ms": 4220,
+    "correct": 1
+  },
+  {
+    "idea": "turn a gear on tap, it should drive a sprout",
+    "target": [
+      {
+        "form": "gear",
+        "place": "front",
+        "when": "tap",
+        "do": "spin"
+      },
+      {
+        "form": "sprout",
+        "place": "top",
+        "when": "drive",
+        "do": "grow"
+      }
+    ],
+    "output": [
+      {
+        "form": "gear",
+        "place": "top",
+        "when": "tap",
+        "do": "spin"
+      }
+    ],
+    "ms": 2422,
+    "correct": 1
+  }
+]

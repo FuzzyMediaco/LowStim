@@ -1,0 +1,174 @@
+{
+  "modelSha256": "289cfbfb948045566f0f67908f05ef7384faef408136a7e600e58119795a57ff",
+  "totals": {
+    "n": 192,
+    "clean": {
+      "right": 133,
+      "matched": 115,
+      "classified": 134
+    },
+    "rough": {
+      "right": 96,
+      "matched": 49,
+      "classified": 69
+    }
+  },
+  "perLabel": {
+    "boat": {
+      "n": 16,
+      "clean": {
+        "right": 10,
+        "matched": 4,
+        "classified": 7
+      },
+      "rough": {
+        "right": 11,
+        "matched": 3,
+        "classified": 5
+      }
+    },
+    "sailboat": {
+      "n": 16,
+      "clean": {
+        "right": 11,
+        "matched": 12,
+        "classified": 12
+      },
+      "rough": {
+        "right": 6,
+        "matched": 4,
+        "classified": 7
+      }
+    },
+    "fish": {
+      "n": 16,
+      "clean": {
+        "right": 13,
+        "matched": 13,
+        "classified": 14
+      },
+      "rough": {
+        "right": 8,
+        "matched": 7,
+        "classified": 7
+      }
+    },
+    "car": {
+      "n": 16,
+      "clean": {
+        "right": 12,
+        "matched": 9,
+        "classified": 11
+      },
+      "rough": {
+        "right": 7,
+        "matched": 5,
+        "classified": 5
+      }
+    },
+    "house": {
+      "n": 16,
+      "clean": {
+        "right": 15,
+        "matched": 14,
+        "classified": 15
+      },
+      "rough": {
+        "right": 7,
+        "matched": 4,
+        "classified": 5
+      }
+    },
+    "cat": {
+      "n": 16,
+      "clean": {
+        "right": 12,
+        "matched": 11,
+        "classified": 12
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 5
+      }
+    },
+    "dragon": {
+      "n": 16,
+      "clean": {
+        "right": 5,
+        "matched": 1,
+        "classified": 4
+      },
+      "rough": {
+        "right": 7,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "mountain": {
+      "n": 16,
+      "clean": {
+        "right": 12,
+        "matched": 11,
+        "classified": 13
+      },
+      "rough": {
+        "right": 13,
+        "matched": 8,
+        "classified": 9
+      }
+    },
+    "bird": {
+      "n": 16,
+      "clean": {
+        "right": 6,
+        "matched": 4,
+        "classified": 6
+      },
+      "rough": {
+        "right": 5,
+        "matched": 1,
+        "classified": 4
+      }
+    },
+    "octopus": {
+      "n": 16,
+      "clean": {
+        "right": 12,
+        "matched": 12,
+        "classified": 14
+      },
+      "rough": {
+        "right": 12,
+        "matched": 6,
+        "classified": 7
+      }
+    },
+    "plane": {
+      "n": 16,
+      "clean": {
+        "right": 13,
+        "matched": 12,
+        "classified": 12
+      },
+      "rough": {
+        "right": 11,
+        "matched": 5,
+        "classified": 5
+      }
+    },
+    "castle": {
+      "n": 16,
+      "clean": {
+        "right": 12,
+        "matched": 12,
+        "classified": 14
+      },
+      "rough": {
+        "right": 4,
+        "matched": 3,
+        "classified": 8
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+Launcher {'version': '0.5.0', 'sceneVersion': 4, 'engine': '4.0'}
+Installed speech
+Installed planner
+After browser restart, offline And so my fellow Americans ask not what your country can do for you ask what you can do for your country.
+Saved offline {'input': 'text', 'planner': 'qwen-workshop'}
+Restored after next browser restart, galleries available

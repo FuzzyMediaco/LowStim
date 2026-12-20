@@ -1,0 +1,104 @@
+{
+  "split": "final transformed",
+  "passed": 10,
+  "total": 10,
+  "slices": {
+    "geometry": {
+      "passed": 1,
+      "total": 1
+    },
+    "intent": {
+      "passed": 1,
+      "total": 1
+    },
+    "grouping": {
+      "passed": 1,
+      "total": 1
+    },
+    "handwriting": {
+      "passed": 2,
+      "total": 2
+    },
+    "arrows": {
+      "passed": 3,
+      "total": 3
+    },
+    "fallback": {
+      "passed": 2,
+      "total": 2
+    }
+  },
+  "p95Ms": 23.26,
+  "results": [
+    {
+      "id": "sideways-three-fins-shifted",
+      "slice": "geometry",
+      "pass": true,
+      "failures": [],
+      "scene": "Rocket · The First Flight"
+    },
+    {
+      "id": "drawn-harbor-shifted",
+      "slice": "intent",
+      "pass": true,
+      "failures": [],
+      "scene": "Sailboat · Island Passage"
+    },
+    {
+      "id": "overlapping-outlines-shifted",
+      "slice": "grouping",
+      "pass": true,
+      "failures": [],
+      "scene": "Triangle · Field Notes"
+    },
+    {
+      "id": "drawn-caption-shifted",
+      "slice": "handwriting",
+      "pass": true,
+      "failures": [],
+      "scene": "Fish · Under the Surface"
+    },
+    {
+      "id": "block-caption-shifted",
+      "slice": "handwriting",
+      "pass": true,
+      "failures": [],
+      "scene": "Sailboat · Study"
+    },
+    {
+      "id": "split-arrow-shifted",
+      "slice": "arrows",
+      "pass": true,
+      "failures": [],
+      "scene": "Square · Field Notes"
+    },
+    {
+      "id": "continuous-arrow-shifted",
+      "slice": "arrows",
+      "pass": true,
+      "failures": [],
+      "scene": "Square · Field Notes"
+    },
+    {
+      "id": "far-arrow-shifted",
+      "slice": "arrows",
+      "pass": true,
+      "failures": [],
+      "scene": "Square · Field Notes"
+    },
+    {
+      "id": "invented-creature-shifted",
+      "slice": "fallback",
+      "pass": true,
+      "failures": [],
+      "scene": "Creature · Field Notes"
+    },
+    {
+      "id": "raw-scribble-shifted",
+      "slice": "fallback",
+      "pass": true,
+      "failures": [],
+      "scene": "Ink creature · Field Notes"
+    }
+  ]
+}

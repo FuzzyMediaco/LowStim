@@ -1,0 +1,31 @@
+Installed speech
+Installed planner
+Installed extended
+Offline Whisper: And so my fellow Americans ask not what your country can do for you ask what you can do for your country.
+Offline Qwen: {"value":{"actor":"rocket","mechanic":"launch","setting":"space","accent":"planet"},"name":"Rocket · Liftoff","altitude":244}
+Offline spatial tools: {"steps":[{"form":"cabin","place":"back","when":"move","do":"step"},{"form":"rotor","place":"front","when":"hold","do":"spin"}],"ms":8645,"parts":11}
+Final built-in false 9 A suitcase with six spider legs and a turning key on top
+Final built-in false 4 A teapot with a bell that sways when I drag it
+Final built-in true 3 An orchard growing out of a train while I hold it
+Final built-in true 3 A lighthouse with two flapping wings
+Final built-in true 2 A castle with a flower that opens on tap
+Final built-in true 2 A fish with balloons and little lights
+Final built-in true 1 A ball carrying a village with a propeller
+Final built-in true 1 A turtle with a garden and a wheel that turns to water it
+Final planner false 2762 A suitcase with six spider legs and a turning key on top
+Final planner false 2762 A teapot with a bell that sways when I drag it
+Final planner true 1677 An orchard growing out of a train while I hold it
+Final planner true 3241 A lighthouse with two flapping wings
+Final planner true 3586 A castle with a flower that opens on tap
+Final planner true 4553 A fish with balloons and little lights
+Final planner true 7124 A ball carrying a village with a propeller
+Final planner true 2807 A turtle with a garden and a wheel that turns to water it
+Final extended false 66165 A suitcase with six spider legs and a turning key on top
+Final extended false 21264 A teapot with a bell that sways when I drag it
+Final extended true 11730 An orchard growing out of a train while I hold it
+Final extended true 5136 A lighthouse with two flapping wings
+Final extended true 5743 A castle with a flower that opens on tap
+Final extended true 5145 A fish with balloons and little lights
+Final extended true 7458 A ball carrying a village with a propeller
+Final extended true 7726 A turtle with a garden and a wheel that turns to water it
+Offline extended Qwen composition: {"objects":[{"shape":"rock","role":"obstacle","position":"left","motion":"drift"},{"shape":"flag","role":"target","position":"right","motion":"swing"}]}

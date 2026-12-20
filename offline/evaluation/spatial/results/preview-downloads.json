@@ -1,0 +1,92 @@
+[
+  {
+    "path": "/model-packs/ggml-tiny.en-q5_1.bin",
+    "bytes": 32166155,
+    "sha256": "c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/model-packs/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "bytes": 491400032,
+    "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/LowStim-complete.zip",
+    "bytes": 540006712,
+    "sha256": "92d1ecd2e0bac27ae5eb2392f41d260c181ee5abf0593b2a45a08a789d6bc22f",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.5.0/LowStim-offline.zip",
+    "bytes": 16440161,
+    "sha256": "ccd3c4c9a3967b46ef670186998f299565e0411130811c6debe0f267b29a4451",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.5.0/LowStim-complete.zip",
+    "bytes": 540006712,
+    "sha256": "92d1ecd2e0bac27ae5eb2392f41d260c181ee5abf0593b2a45a08a789d6bc22f",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.0/LowStim-offline.zip",
+    "bytes": 16373030,
+    "sha256": "56efec599d17a765b619d678ff180c0d7096962e4982a4c13d764e91f1494092",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.0/LowStim-complete.zip",
+    "bytes": 539939581,
+    "sha256": "2c3a05a9c8fc847da5f8c57a6d0bc11dbbacb7822c2b972bcde81ad7cfd68dfb",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.0/LowStim-Android-ARM64.zip",
+    "bytes": 32406253,
+    "sha256": "1f41d019e5817a3823a8f34d068f9629277b7115040fe8d0f59137e92b9336dd",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.3.1/LowStim-offline.zip",
+    "bytes": 16173953,
+    "sha256": "3bc09b261a05f24eb1a2fe2d536889489e4502bd730b75f070aba6f3b9893ce6",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.3.1/LowStim-complete.zip",
+    "bytes": 539740504,
+    "sha256": "336cd50fcc57c5f666c329c9d55d4b170e8221f0cd3ec4e92fa50d9f6b489be2",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.3.1/LowStim-Android-ARM64.zip",
+    "bytes": 32287101,
+    "sha256": "bc9717ee3aeadc1133fcc13124481f5bef4335a4ece9205df32dc01a1400f071",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.1/LowStim-offline.zip",
+    "bytes": 16379410,
+    "sha256": "bf6803726387f8da1e59a360b4ea7ea5caf0f5fecc174642dece070d0e12312c",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.1/LowStim-complete.zip",
+    "bytes": 539945961,
+    "sha256": "343bfa6cbd92aab78a30d5088348f4f89fc99f20dcf4c12eca9728bdb90bd238",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/releases/v0.4.1/LowStim-Android-ARM64.zip",
+    "bytes": 32416103,
+    "sha256": "4ac14415e58a7b17aee18d5a11a661731b382bcc8072844ef44bbb93774ac15e",
+    "verifiedRanges": 3
+  },
+  {
+    "path": "/download/LowStim-offline.zip",
+    "bytes": 16440161,
+    "sha256": "ccd3c4c9a3967b46ef670186998f299565e0411130811c6debe0f267b29a4451",
+    "verifiedRanges": 3
+  }
+]
