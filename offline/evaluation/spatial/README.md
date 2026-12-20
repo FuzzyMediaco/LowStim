@@ -79,3 +79,5 @@ python3 tests/portable-gallery.py /tmp/LowStim-playable-gallery.html
 python3 tools/check-packages.py "$EXTRACTED_WORKFLOW_ARCHIVES"
 python3 tests/downloads.py http://127.0.0.1:3000
 ~~~
+
+A separate [full packaging rehearsal](results/package-rehearsal.json) included the standard-ID Android test archive. Renderer assets, the complete ZIP and preserved archives were copied into an isolated staging directory. Running the deployment module's asset collection, download validation, schema parsing and Worker bundling produced 102 assets, 96 unique payloads, 12 schema statements and a 27,896-byte Worker bundle. All 17 routes passed HEAD length, streamed SHA-256 and 51 total range checks on loopback, including both candidate Android URLs. No migration or deploy function ran. The regular Android signer is disposable. The isolated phone test archive was excluded from this index.
