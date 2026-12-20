@@ -118,6 +118,41 @@ async function test() {
       }
       console.log("Original planner calls",logs.filter(l=>l.valid).length,"/",logs.length);
     }
+    if(process.env.LOWSTIM_FINAL){
+      const results=[];
+      const cases=require("../offline/evaluation/spatial/final.json");
+      for(const profile of ["built-in", "planner", ...(extended?["extended"]:[])]){
+        if(profile!=="built-in")await page.evaluate(key=>LowStimModels.select(key),profile);
+        for(const [i,candidate] of cases.entries()){
+          const out=await page.evaluate(async({idea,base,forms,count,action,trigger,i,profile})=>{
+            const api=LowStimStudio,opts={seed:741+i,level:"medium"};
+            const start=performance.now(),legacy=Forge.recipe(idea,"",null,opts);
+            const initial=api.compose({idea,...opts,legacy,planner:"built-in-3"});
+            let tools,error;
+            if(profile!=="built-in")try{
+              const {prompt,grammar}=api.toolRequest(idea,initial.subject);
+              tools=api.readTools(JSON.parse(await LowStimModels.plan(prompt,grammar)));
+              if(!tools)error="Invalid tool list";
+            }catch{error="Model call failed"}
+            const scene=tools?api.compose({idea,...opts,legacy,tools,planner:"qwen-workshop"}):initial;
+            const ms=Math.round(performance.now()-start);
+            const {parts,rules}=scene.space;
+            const subjects=[...parts.map(p=>p.form),...scene.nodes.filter(n=>n.id!==scene.actor).map(n=>n.shape.kind)];
+            const missing=forms.filter(f=>!subjects.includes(f));
+            const main=scene.nodes.find(n=>n.id===scene.actor);
+            const checkSubject=scene.subject.toLowerCase()===base||main.shape.kind===base;
+            const checkCounts=Object.entries(count||{}).every(([f,k])=>subjects.filter(v=>f===v).length===k);
+            const checkRule=!(trigger||action)||rules.some(r=>(!trigger||r.when===trigger)&&(!action||r.do===action)&&
+              parts.some(p=>p.id===r.target&&forms.includes(p.form)));
+            const ok=api.isScene(scene)&&checkSubject&&checkCounts&&!missing.length&&checkRule&&!error;
+            return {idea,profile,tools,error,ms,subject:scene.subject,subjects,missing,checkSubject,checkCounts,checkRule,ok};
+          },{...candidate,i,profile});
+          results.push(out);
+          fs.writeFileSync(process.env.LOWSTIM_FINAL,JSON.stringify(results,null,2)+"\n");
+          console.log("Final",profile,out.ok,out.ms,out.idea);
+        }
+      }
+    }
     if(extended) {
       await page.evaluate(()=>LowStimModels.select("extended"));
       const composition=await page.evaluate(async()=>{

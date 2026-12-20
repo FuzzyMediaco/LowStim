@@ -1,0 +1,655 @@
+{
+  "modelSha256": "289cfbfb948045566f0f67908f05ef7384faef408136a7e600e58119795a57ff",
+  "totals": {
+    "n": 392,
+    "clean": {
+      "right": 275,
+      "matched": 224,
+      "classified": 268
+    },
+    "rough": {
+      "right": 205,
+      "matched": 101,
+      "classified": 167
+    }
+  },
+  "perLabel": {
+    "sailboat": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 7
+      },
+      "rough": {
+        "right": 6,
+        "matched": 3,
+        "classified": 3
+      }
+    },
+    "boat": {
+      "n": 8,
+      "clean": {
+        "right": 3,
+        "matched": 2,
+        "classified": 2
+      },
+      "rough": {
+        "right": 2,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "car": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 5,
+        "classified": 6
+      },
+      "rough": {
+        "right": 4,
+        "matched": 2,
+        "classified": 2
+      }
+    },
+    "plane": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 2,
+        "classified": 2
+      },
+      "rough": {
+        "right": 2,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "bus": {
+      "n": 8,
+      "clean": {
+        "right": 8,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 3,
+        "matched": 1,
+        "classified": 1
+      }
+    },
+    "bicycle": {
+      "n": 8,
+      "clean": {
+        "right": 8,
+        "matched": 8,
+        "classified": 8
+      },
+      "rough": {
+        "right": 6,
+        "matched": 2,
+        "classified": 2
+      }
+    },
+    "cat": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 6,
+        "matched": 4,
+        "classified": 4
+      }
+    },
+    "dog": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 2,
+        "classified": 4
+      },
+      "rough": {
+        "right": 3,
+        "matched": 1,
+        "classified": 2
+      }
+    },
+    "bird": {
+      "n": 8,
+      "clean": {
+        "right": 1,
+        "matched": 0,
+        "classified": 2
+      },
+      "rough": {
+        "right": 1,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "fish": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 5,
+        "classified": 5
+      },
+      "rough": {
+        "right": 3,
+        "matched": 1,
+        "classified": 3
+      }
+    },
+    "octopus": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 4,
+        "classified": 5
+      },
+      "rough": {
+        "right": 3,
+        "matched": 2,
+        "classified": 3
+      }
+    },
+    "bear": {
+      "n": 8,
+      "clean": {
+        "right": 2,
+        "matched": 1,
+        "classified": 3
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 3
+      }
+    },
+    "dragon": {
+      "n": 8,
+      "clean": {
+        "right": 2,
+        "matched": 0,
+        "classified": 1
+      },
+      "rough": {
+        "right": 2,
+        "matched": 0,
+        "classified": 1
+      }
+    },
+    "butterfly": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 8,
+        "matched": 4,
+        "classified": 4
+      }
+    },
+    "turtle": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 1,
+        "classified": 2
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 2
+      }
+    },
+    "tree": {
+      "n": 8,
+      "clean": {
+        "right": 5,
+        "matched": 5,
+        "classified": 7
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 6
+      }
+    },
+    "flower": {
+      "n": 8,
+      "clean": {
+        "right": 5,
+        "matched": 3,
+        "classified": 3
+      },
+      "rough": {
+        "right": 3,
+        "matched": 2,
+        "classified": 4
+      }
+    },
+    "leaf": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 3,
+        "classified": 6
+      },
+      "rough": {
+        "right": 3,
+        "matched": 2,
+        "classified": 3
+      }
+    },
+    "mushroom": {
+      "n": 8,
+      "clean": {
+        "right": 8,
+        "matched": 8,
+        "classified": 8
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 4
+      }
+    },
+    "moon": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 6,
+        "matched": 5,
+        "classified": 7
+      }
+    },
+    "star": {
+      "n": 8,
+      "clean": {
+        "right": 5,
+        "matched": 3,
+        "classified": 3
+      },
+      "rough": {
+        "right": 4,
+        "matched": 2,
+        "classified": 2
+      }
+    },
+    "sun": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 4,
+        "classified": 5
+      },
+      "rough": {
+        "right": 5,
+        "matched": 5,
+        "classified": 6
+      }
+    },
+    "cloud": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 6
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 4
+      }
+    },
+    "rain": {
+      "n": 8,
+      "clean": {
+        "right": 5,
+        "matched": 2,
+        "classified": 5
+      },
+      "rough": {
+        "right": 5,
+        "matched": 0,
+        "classified": 5
+      }
+    },
+    "snowflake": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 5,
+        "classified": 5
+      },
+      "rough": {
+        "right": 6,
+        "matched": 5,
+        "classified": 5
+      }
+    },
+    "mountain": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 8
+      },
+      "rough": {
+        "right": 6,
+        "matched": 1,
+        "classified": 5
+      }
+    },
+    "house": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 4
+      }
+    },
+    "bridge": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 3,
+        "classified": 4
+      },
+      "rough": {
+        "right": 3,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "castle": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 3,
+        "classified": 6
+      },
+      "rough": {
+        "right": 4,
+        "matched": 0,
+        "classified": 2
+      }
+    },
+    "hat": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 2
+      }
+    },
+    "umbrella": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 8
+      },
+      "rough": {
+        "right": 4,
+        "matched": 2,
+        "classified": 3
+      }
+    },
+    "key": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 4,
+        "classified": 4
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 4
+      }
+    },
+    "book": {
+      "n": 8,
+      "clean": {
+        "right": 5,
+        "matched": 3,
+        "classified": 3
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 1
+      }
+    },
+    "broom": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 5,
+        "classified": 7
+      },
+      "rough": {
+        "right": 5,
+        "matched": 5,
+        "classified": 6
+      }
+    },
+    "ladder": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 7
+      },
+      "rough": {
+        "right": 5,
+        "matched": 4,
+        "classified": 5
+      }
+    },
+    "cup": {
+      "n": 8,
+      "clean": {
+        "right": 3,
+        "matched": 3,
+        "classified": 5
+      },
+      "rough": {
+        "right": 3,
+        "matched": 1,
+        "classified": 4
+      }
+    },
+    "square": {
+      "n": 8,
+      "clean": {
+        "right": 8,
+        "matched": 8,
+        "classified": 8
+      },
+      "rough": {
+        "right": 6,
+        "matched": 3,
+        "classified": 5
+      }
+    },
+    "circle": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 6,
+        "classified": 6
+      },
+      "rough": {
+        "right": 5,
+        "matched": 2,
+        "classified": 5
+      }
+    },
+    "triangle": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 7
+      },
+      "rough": {
+        "right": 2,
+        "matched": 1,
+        "classified": 6
+      }
+    },
+    "hexagon": {
+      "n": 8,
+      "clean": {
+        "right": 3,
+        "matched": 3,
+        "classified": 6
+      },
+      "rough": {
+        "right": 5,
+        "matched": 3,
+        "classified": 4
+      }
+    },
+    "eye": {
+      "n": 8,
+      "clean": {
+        "right": 4,
+        "matched": 3,
+        "classified": 4
+      },
+      "rough": {
+        "right": 3,
+        "matched": 0,
+        "classified": 0
+      }
+    },
+    "hand": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 6
+      },
+      "rough": {
+        "right": 6,
+        "matched": 3,
+        "classified": 4
+      }
+    },
+    "foot": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 6,
+        "matched": 2,
+        "classified": 4
+      }
+    },
+    "train": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 4,
+        "classified": 4
+      },
+      "rough": {
+        "right": 3,
+        "matched": 0,
+        "classified": 0
+      }
+    },
+    "helicopter": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 5,
+        "classified": 5
+      },
+      "rough": {
+        "right": 5,
+        "matched": 1,
+        "classified": 3
+      }
+    },
+    "basket": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 6,
+        "classified": 7
+      },
+      "rough": {
+        "right": 4,
+        "matched": 1,
+        "classified": 1
+      }
+    },
+    "clock": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 7
+      },
+      "rough": {
+        "right": 7,
+        "matched": 5,
+        "classified": 6
+      }
+    },
+    "wheel": {
+      "n": 8,
+      "clean": {
+        "right": 7,
+        "matched": 7,
+        "classified": 7
+      },
+      "rough": {
+        "right": 7,
+        "matched": 5,
+        "classified": 5
+      }
+    },
+    "feather": {
+      "n": 8,
+      "clean": {
+        "right": 6,
+        "matched": 3,
+        "classified": 5
+      },
+      "rough": {
+        "right": 5,
+        "matched": 4,
+        "classified": 4
+      }
+    }
+  }
+}

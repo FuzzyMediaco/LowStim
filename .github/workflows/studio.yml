@@ -19,13 +19,17 @@ jobs:
       - run: npm run check
       - run: node tools/sketch-eval.cjs --gate && node tools/sketch-eval.cjs --final --gate
       - run: node tools/quickdraw-eval.cjs --gate
+      - run: node tests/spatial-drawing-gate.cjs
       - run: node tests/catalog.test.cjs --full
       - run: python3 tools/build-offline.py && git diff --exit-code -- dist cloud/scene-validation.mjs offline/project.schema.json
       - run: npx playwright install --with-deps chromium webkit
-      - name: Verify slate workflows and upgrade from the published shell
+      - name: Verify slate workflows and upgrades from both published shells
         run: |
-          git fetch --depth=1 origin tag v0.4.0
-          mkdir -p "$RUNNER_TEMP/lowstim-baseline"
-          git archive v0.4.0 dist | tar -x -C "$RUNNER_TEMP/lowstim-baseline"
-          LOWSTIM_BASELINE_DIST="$RUNNER_TEMP/lowstim-baseline/dist" node tests/studio-browser.cjs
+          for tag in v0.4.0 v0.4.1; do
+            git fetch --depth=1 origin tag "$tag"
+            baseline="$RUNNER_TEMP/lowstim-$tag"
+            mkdir -p "$baseline"
+            git archive "$tag" dist | tar -x -C "$baseline"
+            LOWSTIM_BASELINE_DIST="$baseline/dist" node tests/studio-browser.cjs
+          done
       - run: node tests/render-browser.cjs
