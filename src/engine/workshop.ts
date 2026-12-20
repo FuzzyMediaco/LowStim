@@ -1,3 +1,4 @@
+import {feet,footAt} from "./contour"
 import {actions,forms,triggers,MAX_PARTS,MAX_RULES,freshSpace,prune} from "./spatial"
 import type {Action,Form,Space,Trigger,Vec} from "./spatial"
 import {isScene} from "./schema"
@@ -49,7 +50,7 @@ ${JSON.stringify({idea:idea.slice(0,240),base:subject.slice(0,48),already:known.
 
 const numberWords=["zero","one","two","three","four","five","six","seven","eight"]
 function count(text:string,noun:string,def:number){
-  const n=new RegExp("\\b([1-8]|"+numberWords.slice(1).join("|")+")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider) +){0,2}"+noun).exec(text)?.[1]
+  const n=new RegExp("\\b([1-8]|"+numberWords.slice(1).join("|")+")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider|uneven|crooked|floppy) +){0,2}"+noun).exec(text)?.[1]
   return n?Number(n)||numberWords.indexOf(n):def
 }
 const wings=/\b(wings?|winged|glid\w*|flying|fly|flies)\b/
@@ -162,10 +163,14 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
       const side=i%2===0?-1:1
       const at=placement(place,i,n,side)
       if(place==="front"&&n>1)at[0]=(i-(n-1)/2)*.192
-      if(form==="ear"||form==="antenna"){at[0]=side*.238;at[1]=-.427}
+      if(form==="ear"||form==="antenna"){
+        at[0]=((i+.5)/n-.5)*.91
+        at[1]=-.427-.092*Math.cos(at[0]*5)
+        if(n>2)at[2]=.13*side
+      }
       if(form==="bell"&&a.label==="tree"){at[0]=n===1?-.37:at[0];at[1]=.148}
       if(form==="drop")at[1]-=.28
-      const id=add(form,at,size,place==="left"?-1:place==="right"?1:side)
+      const id=add(form,at,n>3&&form==="ear"?size*.67:size,place==="left"?-1:place==="right"?1:side)
       if(id)link(id,act,when,1+random()*.28)
     }
   }
@@ -209,20 +214,30 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
       const ending=["puff","wisp","hopper","wing","whisker","tail"][a.shape.detail%6]
       s.name=stem!+ending!+" · "+s.name.split(" · ").at(-1)
     }
-    if(isTurtle||legs.test(text)||(!drawn&&shape==="creature"&&!editing&&!wings.test(text))){
-      const n=count(text,"leg",/spider/.test(text)?8:isTurtle?4:2)
+    const outlines=a.shape.contours
+    const anchors=outlines?feet(outlines):[]
+    const walkInk=shape==="ink"&&anchors.length>1&&!editing&&s.level!=="low"
+    if(walkInk||isTurtle||legs.test(text)||(!drawn&&shape==="creature"&&!editing&&!wings.test(text))){
+      const n=count(text,"leg",/spider/.test(text)?8:anchors.length>1?anchors.length:isTurtle?4:2)
       if(!hasPart("leg"))for(let i=0;i<n;i++){
         const side=i%2===0?-1:1
         const x=n===2?side*.184:((i>>1)/Math.max(1,Math.ceil(n/2)-1)-.5)*.438-(isTurtle?.055:0)
-        const id=add("leg",[x,isTurtle?.31:.508,side*(n===2?.085:.258)],isTurtle?.239:.394,side)
+        let mountAt:Vec=[x,isTurtle?.31:.508,side*(n===2?.085:.258)]
+        let size=isTurtle?.239:.394
+        if(outlines){
+          const [fx,fy]=footAt(outlines,anchors,i,n)
+          mountAt=[fx*.5,fy*.5,side*.038]
+          size=Math.min(.43,.19+(1-fy)*.5*a.height/Math.max(a.width,a.height))
+        }
+        const id=add("leg",mountAt,size,side)
         if(id)link(id,"step",eventFor(text,"always"),(i+(i>>1))%2?-1:1)
       }
-      if(s.level!=="low"&&legs.test(text)&&!a.motion.some(m=>m.kind==="walk")){
+      if(s.level!=="low"&&(walkInk||legs.test(text))&&!a.motion.some(m=>m.kind==="walk")){
         a.motion=[{kind:"walk",rate:.96,amount:.62}]
         a.controls=["steer","pulse"]
       }
     }
-    if(!editing&&shape==="fish"&&!drawn){
+    if(!editing&&shape==="fish"&&!drawn&&!hasPart("fin")){
       const id=add("fin",[-.384,.012,0],.349,-1)
       link(id,"bend","always",1.7)
     }
@@ -283,12 +298,34 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
         if(id)link(id,"grow",millPart?"drive":eventFor(text,"hold"),1,millPart?.id??a.id)
       }
     }
+    const clauses=addOns.split(/\s+(?:and|then|but)\s+|[;.]/).slice(0,8)
     for(const [pattern,form,place,action,size] of steps){
       if(!pattern.test(addOns)||s.nodes.some(n=>n.shape.kind===form)||hasPart(form))continue
       const n=count(addOns,form,form==="tentacle"?8:form==="eye"?2:place==="pair"?2:place==="crown"?4:1)
-      const target=/(?:pair|on (?:each|either) side)/.test(addOns)?"pair":place
-      const behavior=requestedForms(addOns).length===1?actionFor(addOns)??action:action
+      const phrase=clauses.find(c=>pattern.test(c))??addOns
+      const target=/(?:pair|on (?:each|either) side)/.test(phrase)?"pair":
+        /(?:on (?:the )?top|above)/.test(phrase)?"top":/beneath|below|underneath/.test(phrase)?"bottom":
+        /(?:on (?:the )?|to (?:the )?)left/.test(phrase)?"left":/(?:on (?:the )?|to (?:the )?)right/.test(phrase)?"right":place
+      const behavior=requestedForms(phrase).length===1?actionFor(phrase)??action:action
       mount(form,target,behavior,gesture(form,"hold"),size,target==="pair"?Math.max(2,n):n)
+    }
+    if(/clock tower/.test(addOns)){
+      const tower=space.parts.find(p=>p.form==="tower")
+      if(tower&&!hasPart("gear")){
+        const gear=add("gear",[0,.076,.44],.5,1,tower.id)
+        link(gear,"spin",eventFor(text,"always"),.46)
+      }
+    }
+    if(/(?:gear|cog).*?(?:driv|power|turn|activat|open|grow)/.test(text)){
+      const gear=space.parts.find(p=>p.form==="gear")
+      if(gear){
+        const motor=space.rules.find(r=>r.target===gear.id)
+        if(motor){motor.do="spin";motor.when=eventFor(text,"tap")}
+        if(/sprout/.test(text)&&!hasPart("sprout"))mount("sprout","top","grow","drive",.35)
+        for(const r of space.rules)if(space.parts.some(p=>p.id===r.target&&["sprout","panel","roof","lamp"].includes(p.form))){
+          r.source=gear.id;r.when="drive"
+        }
+      }
     }
     if(/(?:power|drive|turn)/.test(text)&&/rain|wind|water/.test(text)){
       const source=space.parts.find(p=>p.form==="drop"||p.form==="sail")
@@ -357,7 +394,7 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
   }
   for(const clause of text.split(/\bthen\b|[.;]/).slice(0,5)){
     const m=/(?:when |while |on )?(?:i |you )?(tap|touch|hold|press|drag|move|bump|turn)(?:ing)?\s+(.{1,55}?)(?:,| to | makes? | and | causes? | so )\s*(.{2,90})/.exec(clause)
-    if(!m)continue
+    if(!m||/\b(?:when|while)\b/.test(m[3]!))continue
     const source=named(m[2]!)??a.id,target=named(m[3]!)??source
     const action=actionFor(m[3]!)??(/rotat|turn/.test(m[3]!)?"spin":/jump|hop/.test(m[3]!)?"bounce":/rise|fly/.test(m[3]!)?"lift":undefined)
     if(!action)continue

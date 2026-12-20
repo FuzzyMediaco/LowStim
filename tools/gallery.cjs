@@ -22,6 +22,7 @@ const worlds=[
 ].map(([id,title,idea,seed,edit])=>({id,title,idea,seed,edit,strokes:[]}));
 const assemblies=[
   {id:"from-the-line",title:"Piece by Piece",idea:"assemble my rocket",seed:92,strokes:studies[0].strokes},
+  {id:"loop-walker",title:"The Loop Walker",idea:"a walking creature",seed:33,strokes:[[[2,60],[20,32],[36,61],[20,79],[2,60],[36,63],[55,45],[74,64],[60,93],[36,63],[74,64],[93,44],[115,68],[92,82],[74,64]]]},
   {id:"paper-circuit",title:"The Paper Switch",idea:"a waterwheel turning to open the roof of my house with a greenhouse",seed:193,strokes:studies[4].strokes}
 ];
 const records=[...worlds,...cases,...studies,...assemblies].map(fixture=>{

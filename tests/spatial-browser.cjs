@@ -19,6 +19,17 @@ module.exports=async function spatial({open,idea,save,draw,report}){
   await idea(page,"make this rocket launch");
   const base=await until(s=>s.version===4);
   assert.equal(base.version,4);assert.equal(base.nodes[0].shape.detail,3);
+  // Real Chromium touch events, multi-pointer sequencing and capture.
+  const cdp=await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+  const dispatch=(type,...touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+  const pt=(id,x,y)=>({id,x,y,radiusX:3,radiusY:3});
+  await dispatch("touchStart",pt(0,421,224),pt(1,510,261));
+  await dispatch("touchMove",pt(0,491,224),pt(1,580,261));
+  await dispatch("touchEnd");
+  await until(s=>Math.abs(s.space.turn)>20);
+  await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});
+  await cdp.detach();
   await surface.press("Home");
   for(let i=0;i<4;i++)await surface.press("]");
   await until(s=>Math.abs(s.space.turn)===180);
@@ -69,5 +80,5 @@ module.exports=async function spatial({open,idea,save,draw,report}){
   await page.locator("#save").waitFor();
   assert.ok((await surface.getAttribute("aria-label")).toLowerCase().includes("turtle"));
   assert.deepEqual(errors,[]);await context.close();
-  report("3D pen input, hidden rear ink, keyboard and one-finger turns, portable components and offline combined replay");
+  report("3D pen input, hidden rear ink, keyboard, one- and two-finger turns, portable components and offline combined replay");
 };

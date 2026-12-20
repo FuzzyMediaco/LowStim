@@ -221,6 +221,47 @@ var LowStimStudio = (() => {
     return choices[Math.floor(random() * choices.length)] ?? fallback;
   }
 
+  // src/engine/contour.ts
+  function feet(paths) {
+    const bases = [];
+    for (const path of paths) {
+      const collect = (from, to) => {
+        const group = path.slice(from, to + 1);
+        const bottom = Math.max(...group.map((p) => p[1]));
+        const top = Math.min(...group.map((p) => p[1]));
+        if (bottom < 0.02 || bottom - top < 0.12) return;
+        const band = group.filter((p) => bottom - p[1] < 0.11);
+        const x = band.reduce((sum, p) => sum + p[0], 0) / band.length;
+        if (!bases.some(([at2]) => Math.abs(x - at2) < 0.2)) bases.push([x, bottom]);
+      };
+      let start2 = 0;
+      for (let j = 3; j < path.length; j++) {
+        let loop = -1;
+        for (let i = j - 3; i >= start2; i--) {
+          if (distance(path[i], path[j]) < 0.13) {
+            loop = i;
+            break;
+          }
+        }
+        if (loop < 0) continue;
+        collect(loop, j);
+        start2 = j;
+      }
+    }
+    return bases.sort((a, b) => a[0] - b[0]).slice(0, 8);
+  }
+  function footAt(paths, bases, i, count2) {
+    if (bases.length === count2) return bases[i];
+    const x = (i + 0.5) * 1.52 / count2 - 0.76;
+    let bottom = -Infinity;
+    for (const path of paths) for (let j = 1; j < path.length; j++) {
+      const a = path[j - 1], b = path[j];
+      if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
+      bottom = Math.max(bottom, a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1]));
+    }
+    return [round(x, 1e3), bottom === -Infinity ? 0.78 : round(clamp(bottom, -0.86, 1), 1e3)];
+  }
+
   // src/engine/workshop.ts
   var sockets = ["top", "bottom", "front", "back", "left", "right", "pair", "crown", "stack", "hub"];
   var has = (list, item) => typeof item === "string" && list.includes(item);
@@ -263,7 +304,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
   }
   var numberWords = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
   function count(text2, noun, def) {
-    const n = new RegExp("\\b([1-8]|" + numberWords.slice(1).join("|") + ")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider) +){0,2}" + noun).exec(text2)?.[1];
+    const n = new RegExp("\\b([1-8]|" + numberWords.slice(1).join("|") + ")[- ](?:(?:little|tiny|long|short|big|small|thin|large|spindly|spider|uneven|crooked|floppy) +){0,2}" + noun).exec(text2)?.[1];
     return n ? Number(n) || numberWords.indexOf(n) : def;
   }
   var wings = /\b(wings?|winged|glid\w*|flying|fly|flies)\b/;
@@ -375,15 +416,16 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         const at2 = placement(place2, i, n, side);
         if (place2 === "front" && n > 1) at2[0] = (i - (n - 1) / 2) * 0.192;
         if (form === "ear" || form === "antenna") {
-          at2[0] = side * 0.238;
-          at2[1] = -0.427;
+          at2[0] = ((i + 0.5) / n - 0.5) * 0.91;
+          at2[1] = -0.427 - 0.092 * Math.cos(at2[0] * 5);
+          if (n > 2) at2[2] = 0.13 * side;
         }
         if (form === "bell" && a.label === "tree") {
           at2[0] = n === 1 ? -0.37 : at2[0];
           at2[1] = 0.148;
         }
         if (form === "drop") at2[1] -= 0.28;
-        const id = add(form, at2, size, place2 === "left" ? -1 : place2 === "right" ? 1 : side);
+        const id = add(form, at2, n > 3 && form === "ear" ? size * 0.67 : size, place2 === "left" ? -1 : place2 === "right" ? 1 : side);
         if (id) link(id, act, when, 1 + random() * 0.28);
       }
     };
@@ -439,20 +481,30 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         const ending = ["puff", "wisp", "hopper", "wing", "whisker", "tail"][a.shape.detail % 6];
         s.name = stem + ending + " · " + s.name.split(" · ").at(-1);
       }
-      if (isTurtle || legs.test(text2) || !drawn && shape === "creature" && !editing && !wings.test(text2)) {
-        const n = count(text2, "leg", /spider/.test(text2) ? 8 : isTurtle ? 4 : 2);
+      const outlines = a.shape.contours;
+      const anchors2 = outlines ? feet(outlines) : [];
+      const walkInk = shape === "ink" && anchors2.length > 1 && !editing && s.level !== "low";
+      if (walkInk || isTurtle || legs.test(text2) || !drawn && shape === "creature" && !editing && !wings.test(text2)) {
+        const n = count(text2, "leg", /spider/.test(text2) ? 8 : anchors2.length > 1 ? anchors2.length : isTurtle ? 4 : 2);
         if (!hasPart("leg")) for (let i = 0; i < n; i++) {
           const side = i % 2 === 0 ? -1 : 1;
           const x = n === 2 ? side * 0.184 : ((i >> 1) / Math.max(1, Math.ceil(n / 2) - 1) - 0.5) * 0.438 - (isTurtle ? 0.055 : 0);
-          const id = add("leg", [x, isTurtle ? 0.31 : 0.508, side * (n === 2 ? 0.085 : 0.258)], isTurtle ? 0.239 : 0.394, side);
+          let mountAt = [x, isTurtle ? 0.31 : 0.508, side * (n === 2 ? 0.085 : 0.258)];
+          let size = isTurtle ? 0.239 : 0.394;
+          if (outlines) {
+            const [fx, fy] = footAt(outlines, anchors2, i, n);
+            mountAt = [fx * 0.5, fy * 0.5, side * 0.038];
+            size = Math.min(0.43, 0.19 + (1 - fy) * 0.5 * a.height / Math.max(a.width, a.height));
+          }
+          const id = add("leg", mountAt, size, side);
           if (id) link(id, "step", eventFor(text2, "always"), (i + (i >> 1)) % 2 ? -1 : 1);
         }
-        if (s.level !== "low" && legs.test(text2) && !a.motion.some((m) => m.kind === "walk")) {
+        if (s.level !== "low" && (walkInk || legs.test(text2)) && !a.motion.some((m) => m.kind === "walk")) {
           a.motion = [{ kind: "walk", rate: 0.96, amount: 0.62 }];
           a.controls = ["steer", "pulse"];
         }
       }
-      if (!editing && shape === "fish" && !drawn) {
+      if (!editing && shape === "fish" && !drawn && !hasPart("fin")) {
         const id = add("fin", [-0.384, 0.012, 0], 0.349, -1);
         link(id, "bend", "always", 1.7);
       }
@@ -515,12 +567,36 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
           if (id) link(id, "grow", millPart ? "drive" : eventFor(text2, "hold"), 1, millPart?.id ?? a.id);
         }
       }
+      const clauses = addOns.split(/\s+(?:and|then|but)\s+|[;.]/).slice(0, 8);
       for (const [pattern, form, place2, action, size] of steps) {
         if (!pattern.test(addOns) || s.nodes.some((n2) => n2.shape.kind === form) || hasPart(form)) continue;
         const n = count(addOns, form, form === "tentacle" ? 8 : form === "eye" ? 2 : place2 === "pair" ? 2 : place2 === "crown" ? 4 : 1);
-        const target = /(?:pair|on (?:each|either) side)/.test(addOns) ? "pair" : place2;
-        const behavior = requestedForms(addOns).length === 1 ? actionFor(addOns) ?? action : action;
+        const phrase = clauses.find((c) => pattern.test(c)) ?? addOns;
+        const target = /(?:pair|on (?:each|either) side)/.test(phrase) ? "pair" : /(?:on (?:the )?top|above)/.test(phrase) ? "top" : /beneath|below|underneath/.test(phrase) ? "bottom" : /(?:on (?:the )?|to (?:the )?)left/.test(phrase) ? "left" : /(?:on (?:the )?|to (?:the )?)right/.test(phrase) ? "right" : place2;
+        const behavior = requestedForms(phrase).length === 1 ? actionFor(phrase) ?? action : action;
         mount(form, target, behavior, gesture(form, "hold"), size, target === "pair" ? Math.max(2, n) : n);
+      }
+      if (/clock tower/.test(addOns)) {
+        const tower = space.parts.find((p) => p.form === "tower");
+        if (tower && !hasPart("gear")) {
+          const gear = add("gear", [0, 0.076, 0.44], 0.5, 1, tower.id);
+          link(gear, "spin", eventFor(text2, "always"), 0.46);
+        }
+      }
+      if (/(?:gear|cog).*?(?:driv|power|turn|activat|open|grow)/.test(text2)) {
+        const gear = space.parts.find((p) => p.form === "gear");
+        if (gear) {
+          const motor = space.rules.find((r) => r.target === gear.id);
+          if (motor) {
+            motor.do = "spin";
+            motor.when = eventFor(text2, "tap");
+          }
+          if (/sprout/.test(text2) && !hasPart("sprout")) mount("sprout", "top", "grow", "drive", 0.35);
+          for (const r of space.rules) if (space.parts.some((p) => p.id === r.target && ["sprout", "panel", "roof", "lamp"].includes(p.form))) {
+            r.source = gear.id;
+            r.when = "drive";
+          }
+        }
       }
       if (/(?:power|drive|turn)/.test(text2) && /rain|wind|water/.test(text2)) {
         const source = space.parts.find((p) => p.form === "drop" || p.form === "sail");
@@ -585,7 +661,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
     };
     for (const clause of text2.split(/\bthen\b|[.;]/).slice(0, 5)) {
       const m = /(?:when |while |on )?(?:i |you )?(tap|touch|hold|press|drag|move|bump|turn)(?:ing)?\s+(.{1,55}?)(?:,| to | makes? | and | causes? | so )\s*(.{2,90})/.exec(clause);
-      if (!m) continue;
+      if (!m || /\b(?:when|while)\b/.test(m[3])) continue;
       const source = named(m[2]) ?? a.id, target = named(m[3]) ?? source;
       const action = actionFor(m[3]) ?? (/rotat|turn/.test(m[3]) ? "spin" : /jump|hop/.test(m[3]) ? "bounce" : /rise|fly/.test(m[3]) ? "lift" : void 0);
       if (!action) continue;
@@ -707,6 +783,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       [/\b(?:add another room|build (?:a |the )?house|expand (?:the |this )?hous|build rooms)/, "build"],
       [/\b(?:avoid|dodge|weave|obstacles?)\b/, "dodge"],
       [/\brace\b|time trial/, "race"],
+      [/\b(?:gear|cog).*?(?:driv|power|activat|open|grow)/, "drift"],
       [/house.*(?:wheel|mill|gear)|(?:mill|wheel|gear).*house/, "drift"],
       [/\b(?:steer|pilot|drive(?!s? (?:a |the )?(?:gear|plant|wheel|motor|sprout))|navigat\w*)\b/, "steer"],
       [/\b(?:collect|gather|gathering)\b|treasure hunt/, "collect"],
@@ -714,7 +791,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       [/\b(?:catch|falling)\b/, "catch"],
       [/\b(?:match|pairs)\b/, "match"],
       [/\b(?:balance|steady|teeter)\b/, "balance"],
-      [/\b(?:stack|tower|pile)\b/, "stack"],
+      [/\b(?:stack|stacking|pile|tower of (?:blocks|pieces))\b/, "stack"],
       [/\b(?:explore|find|discover)\b/, "explore"],
       [/\b(?:cannons?|cannonballs?)\b/, "cannon"],
       [/\b(?:sail|sails|sailing)\b/, "sail"],
@@ -1407,7 +1484,8 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const sketchName = focus ? drawnConcept(focus) : void 0;
     const inferred = concept(intent.legacy.subject);
     const preserved = intent.prior && !isScene(intent.prior) && !explicit ? concept(intent.prior.subject) : void 0;
-    const original = drivenHouse ? concept("house") : explicit ?? sketchName ?? preserved ?? (recognized ? { label: "Ink creature", shape: "ink" } : inferred);
+    const customBase = !recognized && !explicit && !preserved && /^(?:an? |the |my )?[a-z-]+(?: [a-z-]+){0,2} (?:with|wearing|carrying) /.test(stripped) && !/^(?:give|add|turn|please|put|attach|hold|tap|play|draw|let|i want|a game|steer|make)/.test(stripped);
+    const original = customBase ? { label: "Ink creature", shape: "creature" } : drivenHouse ? concept("house") : explicit ?? sketchName ?? preserved ?? (recognized ? { label: "Ink creature", shape: "ink" } : inferred);
     if (!recognized && original.shape === "creature" && original.label !== "creature" && !explicit) {
       original.label = "Ink creature";
     }
@@ -1431,7 +1509,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const edits = [];
     for (const [index, part] of extensions.entries()) {
       const item = interpretName(part);
-      if (!item || drivenHouse && ["house", "gear", "wheel"].includes(item.shape) || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label) && scene.nodes.some((n) => n.label === item.label)) continue;
+      if (!item || /\b(?:eyes?|ears?|tails?|balloons?|lanterns?|lamps?|keys?|clocks? tower|gears?|petals?|antennas?)\b/.test(part) && /\b(?:with|wearing|carrying|using|that)\b/.test(stripped) || drivenHouse && ["house", "gear", "wheel"].includes(item.shape) || /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label) && scene.nodes.some((n) => n.label === item.label)) continue;
       const position = place(part) !== "right" ? place(part) : index % 2 === 0 ? "right" : "left";
       if (item.shape === "wing" || item.shape === "wheel") edits.push({ type: "add", label: item.label, position, attached: true });
       else if (!scene.nodes.some((node) => node.label === item.label && node.role === "actor")) {
@@ -1560,7 +1638,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       dot(c, ax, ay, color, size);
     };
     const contours = spec.shape.contours;
-    if (contours?.length && (s.recipe.source.vision?.endsWith("+ink-2") || spec.id.startsWith("drawn-"))) {
+    if (contours?.length && (/\\+ink-[23]$/.test(s.recipe.source.vision ?? "") || spec.id.startsWith("drawn-"))) {
       const living = spec.motion.some((m) => m.kind === "swim" || m.kind === "flap") && b.active && !s.quiet;
       const wave = living ? Math.sin(b.phase * 8) * (s.reduced ? 1.4 : 9) : 0;
       const paths = contours.map((points) => {
@@ -2809,7 +2887,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       m.box((x + w / 2) / 48 - 0.5, (y + h / 2) / 48 - 0.5, 0, w / 48, h / 48, tone === 1 ? 0.24 : 0.2, tone === 1 ? 2 : 0);
     }
   }
-  function solid(spec, overhead, open = false) {
+  function solid(spec, overhead, open = false, customEyes = false, customEars = false) {
     const m = new Mesh(), k = spec.shape.kind, v = spec.shape.detail;
     if (spec.shape.contours) {
       fromInk(m, spec);
@@ -2869,8 +2947,8 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const rx = 0.31 + v % 7 * 0.022;
       m.loft(0, 0, 0, [[-0.36, 0.108, 0.125, 0], [-0.275, rx * 0.79, 0.25, -0.023], [0, rx, 0.365, 0], [0.229, rx * 0.93, 0.31, 0.02], [0.355, rx * 0.58, 0.206, 0]], 0, 7 + v % 7);
       for (const q of [-1, 1]) {
-        m.oval(q * 0.23, -0.29, 0, 0.17 + v % 4 * 0.02, 0.32, 0.23, 1);
-        for (const z of [-0.29, 0.29]) m.oval(q * 0.145, -0.035, z, 0.093, 0.155, 0.096, 3, 8);
+        if (!customEars) m.oval(q * 0.23, -0.29, 0, 0.17 + v % 4 * 0.02, 0.32, 0.23, 1);
+        if (!customEyes) for (const z of [-0.29, 0.29]) m.oval(q * 0.145, -0.035, z, 0.093, 0.155, 0.096, 3, 8);
       }
     } else if (k === "island" || k === "rock") {
       m.loft(0, 0, 0, [[-0.42, 0.22, 0.17, 0.02], [-0.14, 0.41, 0.32, -0.058], [0.29, 0.5, 0.47, 0], [0.43, 0.41, 0.35, 0.016]], 0, 7 + v % 4);
@@ -3137,10 +3215,11 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
   var cache = /* @__PURE__ */ new WeakMap();
   var nodes = /* @__PURE__ */ new WeakMap();
   var pieces = /* @__PURE__ */ new Map();
-  function model(n, overhead, open) {
+  function model(n, overhead, open, parts) {
     let geo = nodes.get(n);
     if (!geo) {
-      geo = solid(n, overhead, open);
+      const has2 = (form) => parts?.parts.some((p) => p.form === form && p.parent === n.id);
+      geo = solid(n, overhead, open, has2("eye"), has2("ear"));
       nodes.set(n, geo);
     }
     return geo;
@@ -3212,7 +3291,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       }
       const swim = n.shape.kind === "fish" && n.motion.some((m2) => m2.kind === "swim");
       const flex = !s.reduced && !s.quiet && (swim || n.shape.contours && n.motion.some((v) => v.kind === "flap")) ? { swim, phase: b.phase * (swim ? 5.1 : 4.1) } : void 0;
-      paper.draw(model(n, s.recipe.camera === "overhead", space.parts.some((p) => p.form === "roof" && p.parent === n.id)), m, n.ink === "light" && n.role === "actor" && !(puzzle && s.complete), flex);
+      paper.draw(model(n, s.recipe.camera === "overhead", space.parts.some((p) => p.form === "roof" && p.parent === n.id), space), m, n.ink === "light" && n.role === "actor" && !(puzzle && s.complete), flex);
     }
     for (const part of space.parts) {
       const parent = paper.frames.get(part.parent);
@@ -3899,7 +3978,21 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     }
     return { hints: clamp(hints, 0, 5), recognized };
   }
-  function describe(region, box) {
+  function secondLook(paths, original) {
+    const net = globalThis.LOWSTIM_VISION;
+    if (!net) return;
+    const votes = /* @__PURE__ */ new Map();
+    for (const [tilt, sign] of [[-0.23, 1], [0.23, 1], [-0.14, -1], [0.14, -1]]) {
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      const view = paths.map((line2) => line2.map(([x, y]) => [sign * (x * c - y * s), y * c + x * s]));
+      const best = classifyImage(net, raster(view))[0];
+      if (!best || best.p < 0.37 || !original.some((o) => o.label === best.label)) continue;
+      const count2 = votes.get(best.label) ?? { n: 0, sum: 0 };
+      votes.set(best.label, { n: count2.n + 1, sum: count2.sum + best.p });
+    }
+    for (const [label, count2] of votes) if (count2.n >= 3 && count2.sum / count2.n >= 0.61) return label;
+  }
+  function describe(region, box, review) {
     const [cx, cy] = center(region.box);
     const w = Math.max(1, width(region.box)), h = Math.max(1, height(region.box));
     const contours = region.paths.map((line2, index) => ({ line: line2, index, length: length2(line2) })).filter((item) => item.length >= 1).sort((a, b) => b.length - a.length).slice(0, MAX_PATHS).sort((a, b) => a.index - b.index).map((item) => item.line);
@@ -3915,7 +4008,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const hull = parts.find((part) => part.closed && width(part.box) > w * 0.68 && part.box.top > region.box.top + h * 0.54 && height(part.box) < h * 0.45);
     const sail2 = hull && parts.some((part) => part !== hull && height(part.box) > h * 0.26 && part.box.bottom <= hull.box.bottom - h * 0.08);
     const rocket2 = contours.length >= 3 ? rocketFeatures(contours, region.box) : void 0;
-    const inferred = rocket2?.recognized ? "rocket" : sail2 ? "sailboat" : void 0;
+    const inferred = rocket2?.recognized ? "rocket" : sail2 ? "sailboat" : review && retrained && !confidence ? secondLook(region.paths, candidates) : void 0;
     return {
       label: inferred ?? (confidence ? likely.label : void 0),
       candidates,
@@ -3933,7 +4026,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
       const valid = line2.slice(0, 6e3).filter((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 1e5));
       return valid.length > 1 ? [simplify(valid, 64)] : [];
     });
-    const classifier = globalThis.LOWSTIM_VISION ? (globalThis.LOWSTIM_VISION.version ?? "quickdraw-cnn-1") + "+ink-2" : "quickdraw-mlp-2+ink-2";
+    const classifier = globalThis.LOWSTIM_VISION ? (globalThis.LOWSTIM_VISION.version ?? "quickdraw-cnn-1") + "+ink-3" : "quickdraw-mlp-2+ink-3";
     if (!paths.length) return { objects: [], arrows: [], classifier };
     const frame2 = bounds(paths), span = Math.max(width(frame2), height(frame2), 1);
     const written = detectLetters ? mode === "handwriting" ? handwritingLines(paths) : glyphText(paths, false) : void 0;
@@ -3944,7 +4037,7 @@ Example response {"objects":[{"shape":"plant","role":"decoration","position":"le
     const regions = arrows.length || labels.result.length ? grouped : joinDetachedDetails(grouped, frame2);
     const format = (p) => [round(clamp((p[0] - frame2.left) / Math.max(1, width(frame2)), 0, 1)), round(clamp((p[1] - frame2.top) / Math.max(1, height(frame2)), 0, 1))];
     const objectFrame = regions.length ? bounds(regions.flatMap((region) => region.paths)) : frame2;
-    const objects = regions.map((group) => describe(group, objectFrame));
+    const objects = regions.map((group) => describe(group, objectFrame, regions.length <= 2));
     const arrowsWithObjects = arrows.map((a) => ({ from: format(a.from), to: format(a.to), fromObject: attachment(a.from, regions, span), toObject: attachment(a.to, regions, span) }));
     const annotations = labels.result.map(({ region, text: text2 }) => {
       let object;

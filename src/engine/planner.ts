@@ -79,11 +79,12 @@ function mechanicFor(text:string, actor:Concept, legacy:LegacyScene, previous:Sc
     [/assemble|put .{0,18} together|jigsaw|fit .{0,14}pieces|puzzle/,"assemble"],
     [/\b(?:add another room|build (?:a |the )?house|expand (?:the |this )?hous|build rooms)/,"build"],
     [/\b(?:avoid|dodge|weave|obstacles?)\b/,"dodge"],[/\brace\b|time trial/,"race"],
+    [/\b(?:gear|cog).*?(?:driv|power|activat|open|grow)/,"drift"],
     [/house.*(?:wheel|mill|gear)|(?:mill|wheel|gear).*house/,"drift"],
     [/\b(?:steer|pilot|drive(?!s? (?:a |the )?(?:gear|plant|wheel|motor|sprout))|navigat\w*)\b/,"steer"],
     [/\b(?:collect|gather|gathering)\b|treasure hunt/,"collect"],
     [/\b(?:jump|hop|leap)\b/,"jump"],[/\b(?:catch|falling)\b/,"catch"],[/\b(?:match|pairs)\b/,"match"],
-    [/\b(?:balance|steady|teeter)\b/,"balance"],[/\b(?:stack|tower|pile)\b/,"stack"],
+    [/\b(?:balance|steady|teeter)\b/,"balance"],[/\b(?:stack|stacking|pile|tower of (?:blocks|pieces))\b/,"stack"],
     [/\b(?:explore|find|discover)\b/,"explore"],
     [/\b(?:cannons?|cannonballs?)\b/,"cannon"],[/\b(?:sail|sails|sailing)\b/,"sail"],
     [/\b(?:swim|swimming|underwater)\b/,"swim"],
@@ -648,7 +649,9 @@ export function compose(intent:Intent):Scene {
   const sketchName=focus?drawnConcept(focus):undefined
   const inferred=concept(intent.legacy.subject)
   const preserved=intent.prior&&!isScene(intent.prior)&&!explicit ? concept(intent.prior.subject):undefined
-  const original=drivenHouse?concept("house"):explicit??sketchName??preserved??(recognized?{label:"Ink creature",shape:"ink" as const}:inferred)
+  const customBase=!recognized&&!explicit&&!preserved&&/^(?:an? |the |my )?[a-z-]+(?: [a-z-]+){0,2} (?:with|wearing|carrying) /.test(stripped)&&
+    !/^(?:give|add|turn|please|put|attach|hold|tap|play|draw|let|i want|a game|steer|make)/.test(stripped)
+  const original=customBase?{label:"Ink creature",shape:"creature" as const}:drivenHouse?concept("house"):explicit??sketchName??preserved??(recognized?{label:"Ink creature",shape:"ink" as const}:inferred)
   if(!recognized&&original.shape==="creature"&&original.label!=="creature"&&!explicit){
     original.label="Ink creature"
   }
@@ -669,7 +672,8 @@ export function compose(intent:Intent):Scene {
   const edits:EditCommand[]=[]
   for(const [index,part] of extensions.entries()){
     const item=interpretName(part)
-    if(!item || drivenHouse&&["house","gear","wheel"].includes(item.shape)|| /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
+    if(!item || /\b(?:eyes?|ears?|tails?|balloons?|lanterns?|lamps?|keys?|clocks? tower|gears?|petals?|antennas?)\b/.test(part) && /\b(?:with|wearing|carrying|using|that)\b/.test(stripped)||
+      drivenHouse&&["house","gear","wheel"].includes(item.shape)|| /village|town|city|civilization|houses|cabins|windmill|water ?wheel|vegetables|greenhouse|orbiting|balloons?|wind.up key/.test(part) || /^island|^rock/.test(item.label)&&scene.nodes.some(n=>n.label===item.label))continue
     const position=place(part)!=="right"?place(part):index%2===0?"right":"left"
     if(item.shape==="wing"||item.shape==="wheel") edits.push({type:"add",label:item.label,position,attached:true})
     else if(!scene.nodes.some(node=>node.label===item.label&&node.role==="actor")) {

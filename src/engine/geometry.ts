@@ -83,7 +83,7 @@ export function drawBody(c:CanvasRenderingContext2D,s:Simulation,b:Body,center:P
   const box=(x:number,y:number,width:number,height:number,fill=temper,outline=edge)=>shape([[x,y],[x+width,y],[x+width,y+height],[x,y+height]],fill,outline)
   const pin=(x:number,y:number,color=palette.paper,size=1)=>{const [ax,ay]=f([x,y]);dot(c,ax,ay,color,size)}
   const contours=spec.shape.contours
-  if (contours?.length && (s.recipe.source.vision?.endsWith("+ink-2") || spec.id.startsWith("drawn-"))) {
+  if (contours?.length && (/\\+ink-[23]$/.test(s.recipe.source.vision??"") || spec.id.startsWith("drawn-"))) {
     const living=spec.motion.some(m=>m.kind==="swim"||m.kind==="flap") && b.active && !s.quiet
     const wave=living?Math.sin(b.phase*8)*(s.reduced?1.4:9):0
     const paths=contours.map(points=>{

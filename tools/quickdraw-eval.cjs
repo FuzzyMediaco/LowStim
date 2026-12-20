@@ -13,7 +13,8 @@ const code=buildSync({entryPoints:[path.join(root,"src/input/vision.ts")],bundle
 vm.runInContext(code,env);
 const {raster,classifyImage}=env.Vision;
 const modelWeights=env.LOWSTIM_VISION, studio=env.LowStimStudio;
-const sample=fs.readFileSync(path.join(root,"offline/evaluation/quickdraw-fresh.ndjson"),"utf8").trim().split("\n").map(line=>JSON.parse(line));
+const input=process.argv.includes("--set")?path.resolve(arg("--set")):path.join(root,"offline/evaluation/quickdraw-fresh.ndjson");
+const sample=fs.readFileSync(input,"utf8").trim().split("\n").map(line=>JSON.parse(line));
 function damage(strokes,index) {
   const sign=index%2?1:-1, angle=sign*.28, sin=Math.sin(angle), cos=Math.cos(angle);
   return strokes.flatMap(line=>{
@@ -44,5 +45,6 @@ for(const row of Object.values(counts))
     for(const key of Object.keys(totals[type]))totals[type][key]+=row[type][key];
 const crypto=require("node:crypto");
 console.log(JSON.stringify({modelSha256:crypto.createHash("sha256").update(fs.readFileSync(model)).digest("hex"),totals,perLabel:counts},null,2));
+if(process.argv.includes("--gate")&&process.argv.includes("--set"))throw Error("Use the paired report for a different drawing set.");
 if(process.argv.includes("--gate") && (totals.clean.right<125||totals.rough.right<89||totals.clean.matched<109||totals.rough.matched<44))
   process.exitCode=1;

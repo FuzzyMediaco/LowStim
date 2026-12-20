@@ -122,9 +122,12 @@ class Paper {
 }
 const cache=new WeakMap<Simulation,Paper>()
 const nodes=new WeakMap<Node,Mesh>(),pieces=new Map<Form,Mesh>()
-function model(n:Node,overhead:boolean,open:boolean){
+function model(n:Node,overhead:boolean,open:boolean,parts?:Simulation["recipe"]["space"]){
   let geo=nodes.get(n)
-  if(!geo){geo=solid(n,overhead,open);nodes.set(n,geo)}
+  if(!geo){
+    const has=(form:Form)=>parts?.parts.some(p=>p.form===form&&p.parent===n.id)
+    geo=solid(n,overhead,open,has("eye"),has("ear"));nodes.set(n,geo)
+  }
   return geo
 }
 function frame(s:Simulation,b:Body,at:Point):Frame{
@@ -189,7 +192,7 @@ export function paintSolids(ctx:CanvasRenderingContext2D,s:Simulation){
     const swim=n.shape.kind==="fish"&&n.motion.some(m=>m.kind==="swim")
     const flex=(!s.reduced&&!s.quiet&&(swim||n.shape.contours&&n.motion.some(v=>v.kind==="flap")))?
       {swim,phase:b.phase*(swim?5.1:4.1)}:undefined
-    paper.draw(model(n,s.recipe.camera==="overhead",space.parts.some(p=>p.form==="roof"&&p.parent===n.id)),m,n.ink==="light"&&n.role==="actor"&&!(puzzle&&s.complete),flex)
+    paper.draw(model(n,s.recipe.camera==="overhead",space.parts.some(p=>p.form==="roof"&&p.parent===n.id),space),m,n.ink==="light"&&n.role==="actor"&&!(puzzle&&s.complete),flex)
   }
   for(const part of space.parts){
     const parent=paper.frames.get(part.parent)

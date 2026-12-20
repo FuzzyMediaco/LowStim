@@ -230,7 +230,7 @@ function relief(m:Mesh,id:number){
     m.box((x+w/2)/48-.5,(y+h/2)/48-.5,0,w/48,h/48,tone===1?.24:.2,tone===1?2:0)
   }
 }
-export function solid(spec:Node,overhead:boolean,open=false):Mesh{
+export function solid(spec:Node,overhead:boolean,open=false,customEyes=false,customEars=false):Mesh{
   const m=new Mesh(),k=spec.shape.kind,v=spec.shape.detail
   if(spec.shape.contours){fromInk(m,spec);return m}
   if(k==="catalog"&&/turtle|tortoise/i.test(spec.label))turtle(m)
@@ -287,8 +287,8 @@ export function solid(spec:Node,overhead:boolean,open=false):Mesh{
     const rx=.31+(v%7)*.022
     m.loft(0,0,0,[[-.36,.108,.125,0],[-.275,rx*.79,.25,-.023],[0,rx,.365,0],[.229,rx*.93,.31,.02],[.355,rx*.58,.206,0]],0,7+v%7)
     for(const q of [-1,1]){
-      m.oval(q*.23,-.29,0,.17+(v%4)*.02,.32,.23,1)
-      for(const z of [-.29,.29])m.oval(q*.145,-.035,z,.093,.155,.096,3,8)
+      if(!customEars)m.oval(q*.23,-.29,0,.17+(v%4)*.02,.32,.23,1)
+      if(!customEyes)for(const z of [-.29,.29])m.oval(q*.145,-.035,z,.093,.155,.096,3,8)
     }
   } else if(k==="island"||k==="rock"){
     m.loft(0,0,0,[[-.42,.22,.17,.02],[-.14,.41,.32,-.058],[.29,.5,.47,0],[.43,.41,.35,.016]],0,7+v%4)

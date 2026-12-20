@@ -283,7 +283,25 @@ function rocketFeatures(paths: Stroke[], frame: Bounds) {
   return {hints:clamp(hints,0,5),recognized}
 }
 
-function describe(region: Region, box: Bounds): SketchObject {
+// Never promote a single ambiguous guess. Check that a subject survives a
+// reflected view and minor changes of angle, using the same tiny CNN. Only
+// uncertain drawings pay this cost and we cap it per page.
+function secondLook(paths:Stroke[],original:Candidate[]){
+  const net=globalThis.LOWSTIM_VISION
+  if(!net)return
+  const votes=new Map<string,{n:number;sum:number}>()
+  for(const [tilt,sign] of [[-.23,1],[.23,1],[-.14,-1],[.14,-1]] as Point[]){
+    const c=Math.cos(tilt),s=Math.sin(tilt)
+    const view=paths.map(line=>line.map(([x,y]):Point=>[sign*(x*c-y*s),y*c+x*s]))
+    const best=classifyImage(net,raster(view))[0]
+    if(!best||best.p<.37||!original.some(o=>o.label===best.label))continue
+    const count=votes.get(best.label)??{n:0,sum:0}
+    votes.set(best.label,{n:count.n+1,sum:count.sum+best.p})
+  }
+  for(const [label,count] of votes)if(count.n>=3&&count.sum/count.n>=.61)return label
+}
+
+function describe(region: Region, box: Bounds,review:boolean): SketchObject {
   const [cx,cy] = center(region.box)
   const w = Math.max(1,width(region.box)), h = Math.max(1,height(region.box))
   const contours = region.paths.map((line,index)=>({line,index,length:length(line)})).filter(item=>item.length>=1)
@@ -299,7 +317,8 @@ function describe(region: Region, box: Bounds): SketchObject {
   const hull = parts.find(part=>part.closed && width(part.box)>w*.68 && part.box.top>region.box.top+h*.54 && height(part.box)<h*.45)
   const sail = hull && parts.some(part=>part!==hull && height(part.box)>h*.26 && part.box.bottom<=hull.box.bottom-h*.08)
   const rocket=contours.length>=3?rocketFeatures(contours,region.box):undefined
-  const inferred = rocket?.recognized ? "rocket" : sail ? "sailboat" : undefined
+  const inferred = rocket?.recognized ? "rocket" : sail ? "sailboat" :
+    review&&retrained&&!confidence?secondLook(region.paths,candidates):undefined
   return {label:inferred??(confidence?likely.label:undefined),candidates,screen:[cx,cy],
     center:[round((cx-box.left)/Math.max(width(box),1)),round((cy-box.top)/Math.max(height(box),1))],
     span:[round(w/Math.max(width(box),1)),round(h/Math.max(height(box),1))], ratio:round(clamp(w/h,.18,5)),
@@ -312,7 +331,7 @@ export function analyzeSketch(strokes: Stroke[], mode: SketchMode, detectLetters
     const valid = line.slice(0,6000).filter(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<100_000))
     return valid.length>1 ? [simplify(valid,64)] : []
   })
-  const classifier = globalThis.LOWSTIM_VISION ? (globalThis.LOWSTIM_VISION.version??"quickdraw-cnn-1")+"+ink-2" : "quickdraw-mlp-2+ink-2"
+  const classifier = globalThis.LOWSTIM_VISION ? (globalThis.LOWSTIM_VISION.version??"quickdraw-cnn-1")+"+ink-3" : "quickdraw-mlp-2+ink-3"
   if (!paths.length) return {objects:[],arrows:[],classifier}
   const frame = bounds(paths), span = Math.max(width(frame),height(frame),1)
   const written = detectLetters ? (mode==="handwriting"?handwritingLines(paths):glyphText(paths,false)) : undefined
@@ -325,7 +344,7 @@ export function analyzeSketch(strokes: Stroke[], mode: SketchMode, detectLetters
   const regions=arrows.length||labels.result.length?grouped:joinDetachedDetails(grouped,frame)
   const format = (p:Point):Point => [round(clamp((p[0]-frame.left)/Math.max(1,width(frame)),0,1)),round(clamp((p[1]-frame.top)/Math.max(1,height(frame)),0,1))]
   const objectFrame=regions.length?bounds(regions.flatMap(region=>region.paths)):frame
-  const objects=regions.map(group=>describe(group,objectFrame))
+  const objects=regions.map(group=>describe(group,objectFrame,regions.length<=2))
   const arrowsWithObjects=arrows.map(a=>({from:format(a.from),to:format(a.to),fromObject:attachment(a.from,regions,span),toObject:attachment(a.to,regions,span)}))
   const annotations=labels.result.map(({region,text})=>{
     let object: number|undefined

@@ -179,3 +179,18 @@ test("a launch becomes a four-piece ink puzzle and can launch again with no stal
   assert.equal(again.mechanic,"launch");assert.equal(again.nodes.some(n=>n.socket),false);
   assert.deepEqual(clone(again.nodes[0].shape.contours),clone(launch.nodes[0].shape.contours));
 });
+test("individual pen loops provide distinct asymmetric leg attachments, with counts and triggers kept separate",()=>{
+  const strokes=[[[2,60],[20,32],[36,61],[20,79],[2,60],[36,63],[55,45],[74,64],[60,93],[36,63],[74,64],[93,44],[115,68],[92,82],[74,64]]];
+  const a=create("a walking creature",{strokes});
+  const legs=parts(a,"leg");
+  assert.equal(legs.length,3);
+  assert.ok(legs[1].at[1]>legs[0].at[1]&&legs[1].at[1]>legs[2].at[1]);
+  const b=create("a tree with a bell that sways when I drag it and a key that spins when I tap it");
+  assert.ok(b.space.rules.some(r=>r.target.startsWith("key")&&r.when==="tap"&&r.do==="spin"));
+  assert.ok(b.space.rules.some(r=>r.target.startsWith("bell")&&r.when==="move"&&r.do==="bend"));
+  const c=create("a machine with a gear that drives a sprout");
+  assert.equal(c.space.rules.find(r=>r.do==="grow").source,parts(c,"gear")[0].id);
+  const d=create("a Flubbajoo with six floppy ears and a box on top");
+  assert.equal(d.nodes[0].shape.kind,"creature");
+  assert.equal(new Set(parts(d,"ear").map(p=>p.at[0])).size,6);
+});
