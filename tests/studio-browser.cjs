@@ -181,6 +181,7 @@ function report(name){console.log("PASS",name)}
     assert.deepEqual([...errors,...creator.errors,...mirror.errors],[]);
     report("interactive gallery, moving machine, valid portable download");
 
+    await require("./spatial-browser.cjs")({open,idea,save,draw,report});
     if(process.env.LOWSTIM_BASELINE_DIST){
       fixture.selectAssets(process.env.LOWSTIM_BASELINE_DIST);
       const {page:before,context:upgrading}=await open();

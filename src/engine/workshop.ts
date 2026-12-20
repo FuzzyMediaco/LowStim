@@ -1,12 +1,12 @@
 import {actions,forms,triggers,MAX_PARTS,MAX_RULES,freshSpace,prune} from "./spatial"
 import type {Action,Form,Space,Trigger,Vec} from "./spatial"
 import {isScene} from "./schema"
-import type {Scene,Node} from "./schema"
-import {clamp,hash,rng,round} from "./math"
+import type {Scene} from "./schema"
+import {hash,rng,round} from "./math"
 
 // This is also the complete local model API. There are no model-supplied
 // coordinates, identifiers, expressions, code, asset URLs or unbounded loops.
-export const sockets=["top","bottom","front","back","left","right","pair","crown"] as const
+export const sockets=["top","bottom","front","back","left","right","pair","crown","stack","hub"] as const
 type Socket=typeof sockets[number]
 export type KitStep={form:Form;place:Socket;when:Trigger;do:Action}
 const has=(list:readonly string[],item:unknown)=>typeof item==="string"&&list.includes(item)
@@ -21,7 +21,7 @@ export function readTools(value:unknown):KitStep[]|undefined{
 export function toolRequest(idea:string,subject:string,known:string[]=[]){
   const quote=JSON.stringify,choices=(values:readonly string[])=>values.map(v=>quote(quote(v))).join(" | ")
   const prompt=`<|im_start|>system
-Build a small working toy. The base already exists. Supply 1 to 4 additional physical parts that fulfill the idea. Use only the tools below. Each part attaches to the base. Choose a cause and an action. Pair mirrors left and right. Avoid duplicates. Use tap for reversible changes, hold for motion during a press, always for gentle independent motion, move for motion when dragged.
+Add 1 to 4 working parts to the base toy. Return JSON only. Pair mirrors. Stack attaches on the previous part. Hub attaches to its face. Drive uses the previous action as a switch. Hold lasts until release, tap toggles. Keep the requested parts.
 Example: a walking clock with a propeller
 [{"form":"leg","place":"bottom","when":"move","do":"step"},{"form":"rotor","place":"top","when":"hold","do":"spin"}]
 ${JSON.stringify({forms,place:sockets,when:triggers,do:actions})}<|im_end|>
@@ -61,6 +61,8 @@ function placement(place:Socket,i:number,num:number,side:1|-1):Vec {
     case "bottom":return [round((i+.5)/num*.75-.375),.475,0]
     case "front":return [0,0,.41]
     case "back":return [0,0,-.41]
+    case "hub":return [0,0,.48]
+    case "stack":return [0,-.63,0]
     case "top":return [round(((i+.5)/num-.5)*.67),-.56,0]
   }
 }
@@ -107,7 +109,7 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
   prune(space,ids())
   const hasPart=(f:Form)=>space.parts.some(p=>p.form===f)
   const link=(target:string,act:Action,when:Trigger="always",gain=1,source=a.id)=>{
-    if(s.level==="low"||space.rules.length>=MAX_RULES||space.rules.some(r=>r.target===target&&r.do===act))return
+    if(!target||s.level==="low"||space.rules.length>=MAX_RULES||space.rules.some(r=>r.target===target&&r.do===act))return
     space.rules.push({source,target,when,do:act,gain:round(gain)})
   }
   const add=(form:Form,at:Vec,size:number,side:1|-1=1,parent=a.id)=>{
@@ -197,7 +199,7 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
     if(/\b(?:grow|grows|growing|bigger|larger)\b/.test(text)&&/draw|ink|sketch/.test(text))link(a.id,"grow","ink",.91)
     if(/breathe|breathing/.test(text))link(a.id,"breathe",eventFor(text,"always"))
     if(/when (?:i |you )?(?:tap|touch).*?(spin|turn|grow|jump|bounce)/.test(text))link(a.id,/grow/.test(text)?"grow":/jump|bounce/.test(text)?"bounce":"spin","tap")
-    if(mill.test(text)&&!hasPart("rotor")){
+    if(mill.test(text)&&!hasPart("rotor")&&!hasPart("wheel")){
       const villageHere=hasPart("cabin")
       const tower=add("tower",villageHere?[.126,-.657,-.132]:[-.432,.067,.377],villageHere?.31:.38)
       if(tower){
@@ -231,11 +233,37 @@ export function construct(original:Scene,text:string,tools:unknown,editing:boole
       const n=count(addOns,form,form==="tentacle"?8:form==="eye"?2:place==="pair"?2:place==="crown"?4:1)
       mount(form,place,action,eventFor(text,"hold"),size,n)
     }
-    if(!drawn&&shape==="creature"&&!editing&&!space.parts.length)mount("antenna","pair","bend","move")
+    if(!editing&&!space.parts.length&&(shape==="ink"||shape==="creature"&&!drawn)){
+      const form=variation<.33?"antenna":variation<.67?"leaf":"tentacle"
+      if(s.level!=="low")mount(form,form==="tentacle"?"bottom":"pair",form==="leaf"?"flap":"bend","move",.225,2)
+    }
+    // A model may add a physical assembly of its own. Resolve every local
+    // reference in order. A bad or duplicate suggestion cannot replace ink.
+    let last:string|undefined
     for(const tool of readTools(tools)??[]){
-      if(hasPart(tool.form)||s.nodes.some(n=>n.shape.kind===tool.form))continue
-      const when=tool.when==="drive"&&!millPart?"tap":tool.when
-      mount(tool.form,tool.place,tool.do,when,.235+random()*.121)
+      const existing=space.parts.find(p=>p.form===tool.form)
+      const source=last??millPart?.id
+      if(existing&&tool.place!=="stack"&&tool.place!=="hub"){
+        last=existing.id
+        const drive=space.rules.find(r=>r.target===existing.id)
+        if(!drive)link(existing.id,tool.do,tool.when==="drive"&&!source?"tap":tool.when,1,tool.when==="drive"?source:undefined)
+        else if(!editing&&drive.do===tool.do&&drive.when==="always"&&["hold","tap","move"].includes(tool.when))
+          drive.when=eventFor(text,tool.when)
+        continue
+      }
+      if(s.nodes.some(n=>n.shape.kind===tool.form))continue
+      const when=tool.when==="drive"&&!source?"tap":tool.when
+      const start=space.parts.length
+      if(last&&(tool.place==="hub"||tool.place==="stack")){
+        const id=add(tool.form,placement(tool.place,0,1,1),tool.place==="hub"?.86:.64,1,last)
+        if(id)link(id,tool.do,when)
+      }else mount(tool.form,tool.place,tool.do,when,.235+random()*.121)
+      const made=space.parts.slice(start)
+      if(made.length)last=made[0]!.id
+      for(const p of made){
+        const r=space.rules.find(r=>r.target===p.id)
+        if(r&&when==="drive"&&source)r.source=source
+      }
     }
   }
   // Any arrow is a working connection. Its target can respond independently.

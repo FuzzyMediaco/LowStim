@@ -1,0 +1,10 @@
+[
+  {"base":"suitcase","idea":"A suitcase with six spider legs and a turning key on top","forms":["leg","key"],"count":{"leg":6}},
+  {"base":"teapot","idea":"A teapot with a bell that sways when I drag it","forms":["bell"],"action":"bend","trigger":"move"},
+  {"base":"train","idea":"An orchard growing out of a train while I hold it","forms":["sprout"],"action":"grow","trigger":"hold"},
+  {"base":"lighthouse","idea":"A lighthouse with two flapping wings","forms":["wing"]},
+  {"base":"castle","idea":"A castle with a flower that opens on tap","forms":["petal"],"trigger":"tap"},
+  {"base":"fish","idea":"A fish with balloons and little lights","forms":["balloon","lamp"]},
+  {"base":"ball","idea":"A ball carrying a village with a propeller","forms":["cabin","rotor"]},
+  {"base":"turtle","idea":"A turtle with a garden and a wheel that turns to water it","forms":["wheel","sprout"]}
+]

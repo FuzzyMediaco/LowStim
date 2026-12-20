@@ -87,6 +87,21 @@ async function test() {
       return {steps,ms:Math.round(performance.now()-t),parts:recipe.space.parts.length};
     });
     console.log("Offline spatial tools:",JSON.stringify(kit));
+    if(process.env.LOWSTIM_EVAL){
+      const {validation}=require("../offline/tuning/workshop.cjs");
+      const samples=[];
+      for(const {idea,base,target} of validation) {
+        const v=await page.evaluate(async({idea,base})=>{
+          const start=performance.now(),api=LowStimStudio,req=api.toolRequest(idea,base);
+          const output=api.readTools(JSON.parse(await LowStimModels.plan(req.prompt,req.grammar)));
+          return {output,ms:Math.round(performance.now()-start)};
+        },{idea,base});
+        const correct=target.filter(t=>v.output?.some(obj=>obj.form===t.form&&obj.do===t.do&&obj.when===t.when)).length;
+        samples.push({idea,target,...v,correct});
+        console.log("Validation",JSON.stringify(samples.at(-1)));
+        fs.writeFileSync(process.env.LOWSTIM_EVAL,JSON.stringify(samples,null,2)+"\n");
+      }
+    }
     if(extended) {
       await page.evaluate(()=>LowStimModels.select("extended"));
       const composition=await page.evaluate(async()=>{

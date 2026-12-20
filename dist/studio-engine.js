@@ -219,7 +219,7 @@ var LowStimStudio = (() => {
   }
 
   // src/engine/workshop.ts
-  var sockets = ["top", "bottom", "front", "back", "left", "right", "pair", "crown"];
+  var sockets = ["top", "bottom", "front", "back", "left", "right", "pair", "crown", "stack", "hub"];
   var has = (list, item) => typeof item === "string" && list.includes(item);
   function readTools(value) {
     if (!Array.isArray(value) || !value.length || value.length > 4) return;
@@ -231,7 +231,7 @@ var LowStimStudio = (() => {
   function toolRequest(idea, subject, known = []) {
     const quote = JSON.stringify, choices = (values) => values.map((v) => quote(quote(v))).join(" | ");
     const prompt = `<|im_start|>system
-Build a small working toy. The base already exists. Supply 1 to 4 additional physical parts that fulfill the idea. Use only the tools below. Each part attaches to the base. Choose a cause and an action. Pair mirrors left and right. Avoid duplicates. Use tap for reversible changes, hold for motion during a press, always for gentle independent motion, move for motion when dragged.
+Add 1 to 4 working parts to the base toy. Return JSON only. Pair mirrors. Stack attaches on the previous part. Hub attaches to its face. Drive uses the previous action as a switch. Hold lasts until release, tap toggles. Keep the requested parts.
 Example: a walking clock with a propeller
 [{"form":"leg","place":"bottom","when":"move","do":"step"},{"form":"rotor","place":"top","when":"hold","do":"spin"}]
 ${JSON.stringify({ forms, place: sockets, when: triggers, do: actions })}<|im_end|>
@@ -280,6 +280,10 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         return [0, 0, 0.41];
       case "back":
         return [0, 0, -0.41];
+      case "hub":
+        return [0, 0, 0.48];
+      case "stack":
+        return [0, -0.63, 0];
       case "top":
         return [round(((i + 0.5) / num - 0.5) * 0.67), -0.56, 0];
     }
@@ -318,7 +322,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
     prune(space, ids());
     const hasPart = (f) => space.parts.some((p) => p.form === f);
     const link = (target, act, when = "always", gain = 1, source = a.id) => {
-      if (s.level === "low" || space.rules.length >= MAX_RULES || space.rules.some((r) => r.target === target && r.do === act)) return;
+      if (!target || s.level === "low" || space.rules.length >= MAX_RULES || space.rules.some((r) => r.target === target && r.do === act)) return;
       space.rules.push({ source, target, when, do: act, gain: round(gain) });
     };
     const add = (form, at2, size, side = 1, parent = a.id) => {
@@ -422,7 +426,7 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
       if (/\b(?:grow|grows|growing|bigger|larger)\b/.test(text2) && /draw|ink|sketch/.test(text2)) link(a.id, "grow", "ink", 0.91);
       if (/breathe|breathing/.test(text2)) link(a.id, "breathe", eventFor(text2, "always"));
       if (/when (?:i |you )?(?:tap|touch).*?(spin|turn|grow|jump|bounce)/.test(text2)) link(a.id, /grow/.test(text2) ? "grow" : /jump|bounce/.test(text2) ? "bounce" : "spin", "tap");
-      if (mill.test(text2) && !hasPart("rotor")) {
+      if (mill.test(text2) && !hasPart("rotor") && !hasPart("wheel")) {
         const villageHere = hasPart("cabin");
         const tower = add("tower", villageHere ? [0.126, -0.657, -0.132] : [-0.432, 0.067, 0.377], villageHere ? 0.31 : 0.38);
         if (tower) {
@@ -457,11 +461,35 @@ ${JSON.stringify({ idea: idea.slice(0, 240), base: subject.slice(0, 48), already
         const n = count(addOns, form, form === "tentacle" ? 8 : form === "eye" ? 2 : place2 === "pair" ? 2 : place2 === "crown" ? 4 : 1);
         mount(form, place2, action, eventFor(text2, "hold"), size, n);
       }
-      if (!drawn && shape === "creature" && !editing && !space.parts.length) mount("antenna", "pair", "bend", "move");
+      if (!editing && !space.parts.length && (shape === "ink" || shape === "creature" && !drawn)) {
+        const form = variation < 0.33 ? "antenna" : variation < 0.67 ? "leaf" : "tentacle";
+        if (s.level !== "low") mount(form, form === "tentacle" ? "bottom" : "pair", form === "leaf" ? "flap" : "bend", "move", 0.225, 2);
+      }
+      let last;
       for (const tool of readTools(tools) ?? []) {
-        if (hasPart(tool.form) || s.nodes.some((n) => n.shape.kind === tool.form)) continue;
-        const when = tool.when === "drive" && !millPart ? "tap" : tool.when;
-        mount(tool.form, tool.place, tool.do, when, 0.235 + random() * 0.121);
+        const existing = space.parts.find((p) => p.form === tool.form);
+        const source = last ?? millPart?.id;
+        if (existing && tool.place !== "stack" && tool.place !== "hub") {
+          last = existing.id;
+          const drive = space.rules.find((r) => r.target === existing.id);
+          if (!drive) link(existing.id, tool.do, tool.when === "drive" && !source ? "tap" : tool.when, 1, tool.when === "drive" ? source : void 0);
+          else if (!editing && drive.do === tool.do && drive.when === "always" && ["hold", "tap", "move"].includes(tool.when))
+            drive.when = eventFor(text2, tool.when);
+          continue;
+        }
+        if (s.nodes.some((n) => n.shape.kind === tool.form)) continue;
+        const when = tool.when === "drive" && !source ? "tap" : tool.when;
+        const start2 = space.parts.length;
+        if (last && (tool.place === "hub" || tool.place === "stack")) {
+          const id = add(tool.form, placement(tool.place, 0, 1, 1), tool.place === "hub" ? 0.86 : 0.64, 1, last);
+          if (id) link(id, tool.do, when);
+        } else mount(tool.form, tool.place, tool.do, when, 0.235 + random() * 0.121);
+        const made = space.parts.slice(start2);
+        if (made.length) last = made[0].id;
+        for (const p of made) {
+          const r = space.rules.find((r2) => r2.target === p.id);
+          if (r && when === "drive" && source) r.source = source;
+        }
       }
     }
     for (const l of s.links) if (l.kind === "tether") {

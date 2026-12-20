@@ -482,7 +482,9 @@
       if (generation !== id) return;
       const wantsParts = studioEngine.compound(idea.toLowerCase()) || /^(?:invent|surprise|imagine|give|add)\b/i.test(idea);
       if (available && wantsParts && options.level!=="low") {
-        const req=studioEngine.toolRequest(idea,prior?.subject||sketch||"new drawing",prior?.space?.parts.map(p=>p.form));
+        const rough=Forge.recipe(idea,sketch,legacyPrior,options);
+        const base=studioEngine.compose({idea,sketch:evidence,prior,level:options.level,seed:options.seed,legacy:rough,planner:"built-in-3"});
+        const req=studioEngine.toolRequest(idea,base.subject,prior?.space?.parts.map(p=>p.form));
         const value=device?await callDevice(id,req.prompt,req.grammar):await models.plan(req.prompt,req.grammar,signal);
         toolsPlan=studioEngine.readTools(typeof value==="string"?JSON.parse(value):value);
         failed=!toolsPlan;
